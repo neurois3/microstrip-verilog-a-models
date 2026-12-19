@@ -1,0 +1,44 @@
+`include "constants.h"
+`include "discipline.h"
+
+`define ATTR(txt)
+
+`define MICROSTRIP_VIA_HOLE_MACRO(\
+    block_name,\
+    d, h,\
+    l_via_hole\
+)\
+    begin : block_name\
+        real r, a;\
+        r = d / 2.0;\
+        a = sqrt(pow(r, 2.0) + pow(h, 2.0));\
+        l_via_hole = `P_U0 / (2.0 * `M_PI)\
+            * (h * ln((h + a) / r)\
+            + 1.5 * (r - a));\
+    end
+
+module microstrip_via_hole (p1, gnd);
+
+    inout p1, gnd;
+    electrical p1, gnd;
+
+    parameter real d = 0.30e-03  from (0:inf) `ATTR(info="Via hole diameter" unit="m");
+    parameter real h = 0.20e-03  from (0:inf) `ATTR(info="Substrate height" unit="m");
+
+    real l_via_hole;
+
+    analog begin
+
+        // Via hole inductance
+        `MICROSTRIP_VIA_HOLE_MACRO(
+            calc_via_hole,
+            d, h,
+            l_via_hole
+        )
+
+        // Equivalent circuit
+        V(p1, gnd) <+ l_via_hole * ddt(I(p1, gnd));
+
+    end
+
+endmodule

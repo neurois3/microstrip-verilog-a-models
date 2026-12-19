@@ -1,0 +1,62 @@
+example of a 5th order interdigital filter
+
+.include 'load_microstrip_models.spice'
+
+* microstrip single/coupled lines
+N1  n01 n02 n03 n04 n05 n06 n07 n08 n09 n10 0   coupled_line5_1
+N2  n02 n11 n04 n12 n06 n13 n08 n14 n10 n15 0   coupled_line5_2
+N3  n11 n16 0   single_line
+N4  n15 n17 0   single_line
+
+* microstrip open end
+N5  n16 0       open_end
+N6  n03 0       open_end
+N7  n13 0       open_end
+N8  n07 0       open_end
+N9  n17 0       open_end
+
+* microstrip via holes
+N10 n01 0       via_hole
+N11 n12 0       via_hole
+N12 n05 0       via_hole
+N13 n14 0       via_hole
+N14 n09 0       via_hole
+
+V1  n02 0       dc 0 portnum 1 z0 50
+V2  n10 0       dc 0 portnum 2 z0 50
+
+.param w=455.0e-6 h=200.0e-6 l=23.06e-3 t=4.098e-3 e=524.8e-6
++ s1=365.4e-6 s2=452.0e-6 s3=452.0e-6 s4=365.4e-6
++ epsilon_r=3.34 tan_d=0.0037 fnom=2e9
+
+.model coupled_line5_1 microstrip_coupled_line5_d5 (
++ w={w} h={h} len={t}
++ s12={s1} s23={s2} s34={s3} s45={s4}
++ epsilon_r={epsilon_r} tan_d={tan_d} fnom={fnom}
++ )
+
+.model coupled_line5_2 microstrip_coupled_line5_d5 (
++ w={w} h={h} len={l-t}
++ s12={s1} s23={s2} s34={s3} s45={s4}
++ epsilon_r={epsilon_r} tan_d={tan_d} fnom={fnom}
++ )
+
+.model single_line microstrip_line_d5 (
++ w={w} h={h} len={e}
++ epsilon_r={epsilon_r} tan_d={tan_d} fnom={fnom}
++ )
+
+.model open_end microstrip_open (
++ w={w} h={h} epsilon_r={epsilon_r}
++ )
+
+.model via_hole microstrip_via_hole (
++ d=0.30e-3, h={h}
++ )
+
+.control
+    sp lin 401 1000MEG 3000MEG
+    plot db(s_1_1) db(s_2_1)
+.endc
+
+.end

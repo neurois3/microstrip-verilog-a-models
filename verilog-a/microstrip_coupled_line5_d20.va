@@ -1,0 +1,1577 @@
+`include "constants.h"
+`include "discipline.h"
+
+`define ATTR(txt)
+
+`define MICROSTRIP_SINGLE_LINE_MACRO(\
+    block_name,\
+    w, h, epsilon_r,\
+    l_single, c_single\
+)\
+    begin : block_name\
+        real u, a, b, fu;\
+        real epsilon_eff;\
+        real z0;\
+        /* Quasi-static effective relative permittivity */\
+        u   = w / h;\
+        a   = 1.0\
+            + 1.0 / 49.0 * ln((pow(u, 4.0) + pow(u / 52.0, 2.0)) / (pow(u, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(u / 18.1, 3.0));\
+        b   = 0.564 * pow((epsilon_r - 0.9) / (epsilon_r + 3.0), 0.053);\
+        epsilon_eff = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / u, -a * b);\
+        /* Quasi-static characteristic impedance */\
+        fu  = 6.0 + (2.0 * `M_PI - 6.0)\
+            * exp(-pow(30.666 / u, 0.7528));\
+        z0  = 377.0 / (2.0 * `M_PI * sqrt(epsilon_eff))\
+            * ln(fu / u + sqrt(1.0 + pow(2.0 / u, 2.0)));\
+        /* Inductance and capacitance per unit length */\
+        l_single = sqrt(epsilon_eff) / 299792458.0 * z0;\
+        c_single = sqrt(epsilon_eff) / 299792458.0 / z0;\
+    end
+
+`define MICROSTRIP_COUPLED_LINE_MACRO(\
+    block_name,\
+    w, h, s, epsilon_r,\
+    l_self, c_self, l_mutual, c_mutual\
+)\
+    begin : block_name\
+        real u, g, a, b, fu;\
+        real v, ae;\
+        real ao, bo, co, do_;\
+        real q1, q2, q3, q4, q5, q6, q7, q8, q9, q10;\
+        real epsilon_eff;\
+        real epsilon_eff_e, epsilon_eff_o;\
+        real z0, z0_e, z0_o;\
+        real l0_e, l0_o, c0_e, c0_o;\
+        /* Normalized dimensions */\
+        u   = w / h;\
+        g   = s / h;\
+        /* Quasi-static effective relative permittivity of single microstrip line */\
+        a   = 1.0\
+            + 1.0 / 49.0 * ln((pow(u, 4.0) + pow(u / 52.0, 2.0)) / (pow(u, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(u / 18.1, 3.0));\
+        b   = 0.564 * pow((epsilon_r - 0.9) / (epsilon_r + 3.0), 0.053);\
+        epsilon_eff = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / u, -a * b);\
+        /* Quasi-static characteristic impedance of single microstrip line */\
+        fu  = 6.0 + (2.0 * `M_PI - 6.0)\
+            * exp(-pow(30.666 / u, 0.7528));\
+        z0  = 377.0 / (2.0 * `M_PI * sqrt(epsilon_eff))\
+            * ln(fu / u + sqrt(1.0 + pow(2.0 / u, 2.0)));\
+        /* Quasi-static effective relative permittivity of even mode */\
+        v   = u * (20.0 + pow(g, 2.0)) / (10.0 + pow(g, 2.0))\
+            + g * exp(-g);\
+        ae  = 1.0\
+            + 1.0 / 49.0 * ln((pow(v, 4.0) + pow(v / 52.0, 2.0)) / (pow(v, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(v / 18.1, 3.0));\
+        epsilon_eff_e = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / v, -ae * b);\
+        /* Quasi-static effective relative permittivity of odd mode */\
+        ao  = 0.7287 * (epsilon_eff - 0.5 * (epsilon_r + 1.0))\
+            * (1.0 - exp(-0.179 * u));\
+        bo  = 0.747 * epsilon_r / (0.15 + epsilon_r);\
+        co  = bo - (bo - 0.207) * exp(-0.414 * u);\
+        do_ = 0.593 + 0.694 * exp(-0.562 * u);\
+        epsilon_eff_o = (0.5 * (epsilon_r + 1.0) + ao - epsilon_eff)\
+            * exp(-co * pow(g, do_)) + epsilon_eff;\
+        /* Quasi-static characteristic impedance of even mode */\
+        q1  = 0.8695 * pow(u, 0.194);\
+        q2  = 1.0 + 0.7519 * g + 0.189 * pow(g, 2.31);\
+        q3  = 0.1975\
+            + pow(16.6 + pow(8.4 / g, 6.0), -0.387)\
+            + 1.0 / 241.0 * ln(pow(g, 10.0) / (1.0 + pow(g / 3.4, 10.0)));\
+        q4  = q1 / q2 * 2.0\
+            / (exp(-g) * pow(u, q3) + (2.0 - exp(-g)) * pow(u, -q3));\
+        z0_e = sqrt(epsilon_eff / epsilon_eff_e) * z0\
+            / (1.0 - z0 / 377.0 * sqrt(epsilon_eff) * q4);\
+        /* Quasi-static characteristic impedance of odd mode */\
+        q5  = 1.794 + 1.14 * ln(1.0 + 0.638 / (g + 0.517 * pow(g, 2.43)));\
+        q6  = 0.2305\
+            + 1.0 / 281.3 * ln(pow(g, 10.0) / (1.0 + pow(g / 5.8, 10.0)))\
+            + 1.0 / 5.1 * ln(1.0 + 0.598 * pow(g, 1.154));\
+        q7  = (10.0 + 190.0 * pow(g, 2.0))\
+            / (1.0 + 82.3 * pow(g, 3.0));\
+        q8  = exp(-6.5 - 0.95 * ln(g) - pow(g / 0.15, 5.0));\
+        q9  = ln(q7) * (q8 + 1.0 / 16.5);\
+        q10 = q4 - q5 / q2 * pow(u, q6 * pow(u, -q9));\
+        z0_o = sqrt(epsilon_eff / epsilon_eff_o) * z0\
+            / (1.0 - z0 / 377.0 * sqrt(epsilon_eff) * q10);\
+        /* Even- and odd-mode inductances and capacitances per unit length */\
+        l0_e = sqrt(epsilon_eff_e) / 299792458.0 * z0_e;\
+        c0_e = sqrt(epsilon_eff_e) / 299792458.0 / z0_e;\
+        l0_o = sqrt(epsilon_eff_o) / 299792458.0 * z0_o;\
+        c0_o = sqrt(epsilon_eff_o) / 299792458.0 / z0_o;\
+        /* Inductances and capacitances per unit length */\
+        l_self = (l0_e + l0_o) / 2.0;\
+        c_self = (c0_e);\
+        l_mutual = (l0_e - l0_o) / 2.0;\
+        c_mutual = (c0_o - c0_e) / 2.0;\
+    end
+
+module microstrip_coupled_line5_d20 (p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd);
+
+    inout p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd;
+    electrical p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd;
+
+    electrical n1_0, n1_1, n1_2, n1_3, n1_4, n1_5, n1_6, n1_7, n1_8, n1_9, n1_10, n1_11, n1_12,
+               n1_13, n1_14, n1_15, n1_16, n1_17, n1_18, n1_19, n1_20, n2_0, n2_1, n2_2, n2_3,
+               n2_4, n2_5, n2_6, n2_7, n2_8, n2_9, n2_10, n2_11, n2_12, n2_13, n2_14, n2_15, n2_16,
+               n2_17, n2_18, n2_19, n2_20, n3_0, n3_1, n3_2, n3_3, n3_4, n3_5, n3_6, n3_7, n3_8,
+               n3_9, n3_10, n3_11, n3_12, n3_13, n3_14, n3_15, n3_16, n3_17, n3_18, n3_19, n3_20,
+               n4_0, n4_1, n4_2, n4_3, n4_4, n4_5, n4_6, n4_7, n4_8, n4_9, n4_10, n4_11, n4_12,
+               n4_13, n4_14, n4_15, n4_16, n4_17, n4_18, n4_19, n4_20, n5_0, n5_1, n5_2, n5_3,
+               n5_4, n5_5, n5_6, n5_7, n5_8, n5_9, n5_10, n5_11, n5_12, n5_13, n5_14, n5_15, n5_16,
+               n5_17, n5_18, n5_19, n5_20;
+
+    electrical nc11_0, nc11_1, nc11_2, nc11_3, nc11_4, nc11_5, nc11_6, nc11_7, nc11_8, nc11_9,
+               nc11_10, nc11_11, nc11_12, nc11_13, nc11_14, nc11_15, nc11_16, nc11_17, nc11_18,
+               nc11_19, nc11_20, nc12_0, nc12_1, nc12_2, nc12_3, nc12_4, nc12_5, nc12_6, nc12_7,
+               nc12_8, nc12_9, nc12_10, nc12_11, nc12_12, nc12_13, nc12_14, nc12_15, nc12_16,
+               nc12_17, nc12_18, nc12_19, nc12_20, nc13_0, nc13_1, nc13_2, nc13_3, nc13_4, nc13_5,
+               nc13_6, nc13_7, nc13_8, nc13_9, nc13_10, nc13_11, nc13_12, nc13_13, nc13_14,
+               nc13_15, nc13_16, nc13_17, nc13_18, nc13_19, nc13_20, nc14_0, nc14_1, nc14_2,
+               nc14_3, nc14_4, nc14_5, nc14_6, nc14_7, nc14_8, nc14_9, nc14_10, nc14_11, nc14_12,
+               nc14_13, nc14_14, nc14_15, nc14_16, nc14_17, nc14_18, nc14_19, nc14_20, nc15_0,
+               nc15_1, nc15_2, nc15_3, nc15_4, nc15_5, nc15_6, nc15_7, nc15_8, nc15_9, nc15_10,
+               nc15_11, nc15_12, nc15_13, nc15_14, nc15_15, nc15_16, nc15_17, nc15_18, nc15_19,
+               nc15_20, nc22_0, nc22_1, nc22_2, nc22_3, nc22_4, nc22_5, nc22_6, nc22_7, nc22_8,
+               nc22_9, nc22_10, nc22_11, nc22_12, nc22_13, nc22_14, nc22_15, nc22_16, nc22_17,
+               nc22_18, nc22_19, nc22_20, nc23_0, nc23_1, nc23_2, nc23_3, nc23_4, nc23_5, nc23_6,
+               nc23_7, nc23_8, nc23_9, nc23_10, nc23_11, nc23_12, nc23_13, nc23_14, nc23_15,
+               nc23_16, nc23_17, nc23_18, nc23_19, nc23_20, nc24_0, nc24_1, nc24_2, nc24_3, nc24_4,
+               nc24_5, nc24_6, nc24_7, nc24_8, nc24_9, nc24_10, nc24_11, nc24_12, nc24_13, nc24_14,
+               nc24_15, nc24_16, nc24_17, nc24_18, nc24_19, nc24_20, nc25_0, nc25_1, nc25_2,
+               nc25_3, nc25_4, nc25_5, nc25_6, nc25_7, nc25_8, nc25_9, nc25_10, nc25_11, nc25_12,
+               nc25_13, nc25_14, nc25_15, nc25_16, nc25_17, nc25_18, nc25_19, nc25_20, nc33_0,
+               nc33_1, nc33_2, nc33_3, nc33_4, nc33_5, nc33_6, nc33_7, nc33_8, nc33_9, nc33_10,
+               nc33_11, nc33_12, nc33_13, nc33_14, nc33_15, nc33_16, nc33_17, nc33_18, nc33_19,
+               nc33_20, nc34_0, nc34_1, nc34_2, nc34_3, nc34_4, nc34_5, nc34_6, nc34_7, nc34_8,
+               nc34_9, nc34_10, nc34_11, nc34_12, nc34_13, nc34_14, nc34_15, nc34_16, nc34_17,
+               nc34_18, nc34_19, nc34_20, nc35_0, nc35_1, nc35_2, nc35_3, nc35_4, nc35_5, nc35_6,
+               nc35_7, nc35_8, nc35_9, nc35_10, nc35_11, nc35_12, nc35_13, nc35_14, nc35_15,
+               nc35_16, nc35_17, nc35_18, nc35_19, nc35_20, nc44_0, nc44_1, nc44_2, nc44_3, nc44_4,
+               nc44_5, nc44_6, nc44_7, nc44_8, nc44_9, nc44_10, nc44_11, nc44_12, nc44_13, nc44_14,
+               nc44_15, nc44_16, nc44_17, nc44_18, nc44_19, nc44_20, nc45_0, nc45_1, nc45_2,
+               nc45_3, nc45_4, nc45_5, nc45_6, nc45_7, nc45_8, nc45_9, nc45_10, nc45_11, nc45_12,
+               nc45_13, nc45_14, nc45_15, nc45_16, nc45_17, nc45_18, nc45_19, nc45_20, nc55_0,
+               nc55_1, nc55_2, nc55_3, nc55_4, nc55_5, nc55_6, nc55_7, nc55_8, nc55_9, nc55_10,
+               nc55_11, nc55_12, nc55_13, nc55_14, nc55_15, nc55_16, nc55_17, nc55_18, nc55_19,
+               nc55_20;
+
+    parameter real w            = 0.42e-03  from (0:inf) `ATTR(info="Line width" unit="m");
+    parameter real h            = 0.20e-03  from (0:inf) `ATTR(info="Substrate height" unit="m");
+    parameter real epsilon_r    = 3.34      from [1:inf) `ATTR(info="Substrate relative permittivity");
+    parameter real len          = 10.0e-03  from (0:inf) `ATTR(info="Line length" unit="m");
+    parameter real tan_d        = 0.0037    from [0:inf) `ATTR(info="Substrate loss tangent");
+    parameter real fnom         = 1.00e+09  from (0:inf) `ATTR(info="Nominal frequency" unit="Hz");
+
+    parameter real s12          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 1 and 2" unit="m");
+    parameter real s23          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 2 and 3" unit="m");
+    parameter real s34          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 3 and 4" unit="m");
+    parameter real s45          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 4 and 5" unit="m");
+
+    // Inductance and capacitance of single microstrip line
+    real l_single, c_single;
+
+    // Self inductances and capacitances of coupled line pairs
+    real l_self12, c_self12;
+    real l_self13, c_self13;
+    real l_self14, c_self14;
+    real l_self15, c_self15;
+    real l_self23, c_self23;
+    real l_self24, c_self24;
+    real l_self25, c_self25;
+    real l_self34, c_self34;
+    real l_self35, c_self35;
+    real l_self45, c_self45;
+
+    // Inductances and capacitances per unit length
+    real l11, l12, l13, l14, l15, l22, l23, l24, l25, l33, l34, l35, l44, l45, l55;
+    real c11, c12, c13, c14, c15, c22, c23, c24, c25, c33, c34, c35, c44, c45, c55;
+
+    // Lumped-element parameters per segment
+    real l11_seg, l12_seg, l13_seg, l14_seg, l15_seg, l22_seg, l23_seg, l24_seg, l25_seg, l33_seg,
+         l34_seg, l35_seg, l44_seg, l45_seg, l55_seg;
+    real c11_seg, c12_seg, c13_seg, c14_seg, c15_seg, c22_seg, c23_seg, c24_seg, c25_seg, c33_seg,
+         c34_seg, c35_seg, c44_seg, c45_seg, c55_seg;
+    real r11_seg, r12_seg, r13_seg, r14_seg, r15_seg, r22_seg, r23_seg, r24_seg, r25_seg, r33_seg,
+         r34_seg, r35_seg, r44_seg, r45_seg, r55_seg;
+
+    analog begin
+
+        // Inductance and capacitance of single microstrip line
+        `MICROSTRIP_SINGLE_LINE_MACRO(
+            calc_single,
+            w, h,
+            epsilon_r, l_single, c_single
+        )
+
+        // Coupled microstrip lines 1 and 2
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_12,
+            w, h, s12,
+            epsilon_r, l_self12, c_self12, l12, c12
+        )
+
+        // Coupled microstrip lines 1 and 3
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_13,
+            w, h, (s12+s23+w),
+            epsilon_r, l_self13, c_self13, l13, c13
+        )
+
+        // Coupled microstrip lines 1 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_14,
+            w, h, (s12+s23+s34+2.0*w),
+            epsilon_r, l_self14, c_self14, l14, c14
+        )
+
+        // Coupled microstrip lines 1 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_15,
+            w, h, (s12+s23+s34+s45+3.0*w),
+            epsilon_r, l_self15, c_self15, l15, c15
+        )
+
+        // Coupled microstrip lines 2 and 3
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_23,
+            w, h, s23,
+            epsilon_r, l_self23, c_self23, l23, c23
+        )
+
+        // Coupled microstrip lines 2 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_24,
+            w, h, (s23+s34+w),
+            epsilon_r, l_self24, c_self24, l24, c24
+        )
+
+        // Coupled microstrip lines 2 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_25,
+            w, h, (s23+s34+s45+2.0*w),
+            epsilon_r, l_self25, c_self25, l25, c25
+        )
+
+        // Coupled microstrip lines 3 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_34,
+            w, h, s34,
+            epsilon_r, l_self34, c_self34, l34, c34
+        )
+
+        // Coupled microstrip lines 3 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_35,
+            w, h, (s34+s45+w),
+            epsilon_r, l_self35, c_self35, l35, c35
+        )
+
+        // Coupled microstrip lines 4 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_45,
+            w, h, s45,
+            epsilon_r, l_self45, c_self45, l45, c45
+        )
+
+        // Self inductances and shunt capacitances
+        l11 = l_self12 + l_self13 + l_self14 + l_self15 - 3.0 * l_single;
+        l22 = l_self12 + l_self23 + l_self24 + l_self25 - 3.0 * l_single;
+        l33 = l_self13 + l_self23 + l_self34 + l_self35 - 3.0 * l_single;
+        l44 = l_self14 + l_self24 + l_self34 + l_self45 - 3.0 * l_single;
+        l55 = l_self15 + l_self25 + l_self35 + l_self45 - 3.0 * l_single;
+
+        c11 = c_self12 + c_self13 + c_self14 + c_self15 - 3.0 * c_single;
+        c22 = c_self12 + c_self23 + c_self24 + c_self25 - 3.0 * c_single;
+        c33 = c_self13 + c_self23 + c_self34 + c_self35 - 3.0 * c_single;
+        c44 = c_self14 + c_self24 + c_self34 + c_self45 - 3.0 * c_single;
+        c55 = c_self15 + c_self25 + c_self35 + c_self45 - 3.0 * c_single;
+
+        // Lumped-element parameters per segment
+        l11_seg = l11 * (len / 20.0);
+        l12_seg = l12 * (len / 20.0);
+        l13_seg = l13 * (len / 20.0);
+        l14_seg = l14 * (len / 20.0);
+        l15_seg = l15 * (len / 20.0);
+        l22_seg = l22 * (len / 20.0);
+        l23_seg = l23 * (len / 20.0);
+        l24_seg = l24 * (len / 20.0);
+        l25_seg = l25 * (len / 20.0);
+        l33_seg = l33 * (len / 20.0);
+        l34_seg = l34 * (len / 20.0);
+        l35_seg = l35 * (len / 20.0);
+        l44_seg = l44 * (len / 20.0);
+        l45_seg = l45 * (len / 20.0);
+        l55_seg = l55 * (len / 20.0);
+
+        c11_seg = c11 * (len / 20.0);
+        c12_seg = c12 * (len / 20.0);
+        c13_seg = c13 * (len / 20.0);
+        c14_seg = c14 * (len / 20.0);
+        c15_seg = c15 * (len / 20.0);
+        c22_seg = c22 * (len / 20.0);
+        c23_seg = c23 * (len / 20.0);
+        c24_seg = c24 * (len / 20.0);
+        c25_seg = c25 * (len / 20.0);
+        c33_seg = c33 * (len / 20.0);
+        c34_seg = c34 * (len / 20.0);
+        c35_seg = c35 * (len / 20.0);
+        c44_seg = c44 * (len / 20.0);
+        c45_seg = c45 * (len / 20.0);
+        c55_seg = c55 * (len / 20.0);
+
+        // Equivalent series resistances per segment
+        r11_seg = tan_d / (2.0 * `M_PI * fnom * c11_seg);
+        r12_seg = tan_d / (2.0 * `M_PI * fnom * c12_seg);
+        r13_seg = tan_d / (2.0 * `M_PI * fnom * c13_seg);
+        r14_seg = tan_d / (2.0 * `M_PI * fnom * c14_seg);
+        r15_seg = tan_d / (2.0 * `M_PI * fnom * c15_seg);
+        r22_seg = tan_d / (2.0 * `M_PI * fnom * c22_seg);
+        r23_seg = tan_d / (2.0 * `M_PI * fnom * c23_seg);
+        r24_seg = tan_d / (2.0 * `M_PI * fnom * c24_seg);
+        r25_seg = tan_d / (2.0 * `M_PI * fnom * c25_seg);
+        r33_seg = tan_d / (2.0 * `M_PI * fnom * c33_seg);
+        r34_seg = tan_d / (2.0 * `M_PI * fnom * c34_seg);
+        r35_seg = tan_d / (2.0 * `M_PI * fnom * c35_seg);
+        r44_seg = tan_d / (2.0 * `M_PI * fnom * c44_seg);
+        r45_seg = tan_d / (2.0 * `M_PI * fnom * c45_seg);
+        r55_seg = tan_d / (2.0 * `M_PI * fnom * c55_seg);
+
+        // Port connections
+        V(p1, n1_0)    <+ 0.0;
+        V(p2, n1_20)   <+ 0.0;
+        V(p3, n2_0)    <+ 0.0;
+        V(p4, n2_20)   <+ 0.0;
+        V(p5, n3_0)    <+ 0.0;
+        V(p6, n3_20)   <+ 0.0;
+        V(p7, n4_0)    <+ 0.0;
+        V(p8, n4_20)   <+ 0.0;
+        V(p9, n5_0)    <+ 0.0;
+        V(p10, n5_20)  <+ 0.0;
+
+        // Self and mutual inductances (Line 1)
+        V(n1_0, n1_1)      <+ l11_seg * ddt(I(n1_0, n1_1));
+        V(n1_1, n1_2)      <+ l11_seg * ddt(I(n1_1, n1_2));
+        V(n1_2, n1_3)      <+ l11_seg * ddt(I(n1_2, n1_3));
+        V(n1_3, n1_4)      <+ l11_seg * ddt(I(n1_3, n1_4));
+        V(n1_4, n1_5)      <+ l11_seg * ddt(I(n1_4, n1_5));
+        V(n1_5, n1_6)      <+ l11_seg * ddt(I(n1_5, n1_6));
+        V(n1_6, n1_7)      <+ l11_seg * ddt(I(n1_6, n1_7));
+        V(n1_7, n1_8)      <+ l11_seg * ddt(I(n1_7, n1_8));
+        V(n1_8, n1_9)      <+ l11_seg * ddt(I(n1_8, n1_9));
+        V(n1_9, n1_10)     <+ l11_seg * ddt(I(n1_9, n1_10));
+        V(n1_10, n1_11)    <+ l11_seg * ddt(I(n1_10, n1_11));
+        V(n1_11, n1_12)    <+ l11_seg * ddt(I(n1_11, n1_12));
+        V(n1_12, n1_13)    <+ l11_seg * ddt(I(n1_12, n1_13));
+        V(n1_13, n1_14)    <+ l11_seg * ddt(I(n1_13, n1_14));
+        V(n1_14, n1_15)    <+ l11_seg * ddt(I(n1_14, n1_15));
+        V(n1_15, n1_16)    <+ l11_seg * ddt(I(n1_15, n1_16));
+        V(n1_16, n1_17)    <+ l11_seg * ddt(I(n1_16, n1_17));
+        V(n1_17, n1_18)    <+ l11_seg * ddt(I(n1_17, n1_18));
+        V(n1_18, n1_19)    <+ l11_seg * ddt(I(n1_18, n1_19));
+        V(n1_19, n1_20)    <+ l11_seg * ddt(I(n1_19, n1_20));
+
+        V(n1_0, n1_1)      <+ l12_seg * ddt(I(n2_0, n2_1));
+        V(n1_1, n1_2)      <+ l12_seg * ddt(I(n2_1, n2_2));
+        V(n1_2, n1_3)      <+ l12_seg * ddt(I(n2_2, n2_3));
+        V(n1_3, n1_4)      <+ l12_seg * ddt(I(n2_3, n2_4));
+        V(n1_4, n1_5)      <+ l12_seg * ddt(I(n2_4, n2_5));
+        V(n1_5, n1_6)      <+ l12_seg * ddt(I(n2_5, n2_6));
+        V(n1_6, n1_7)      <+ l12_seg * ddt(I(n2_6, n2_7));
+        V(n1_7, n1_8)      <+ l12_seg * ddt(I(n2_7, n2_8));
+        V(n1_8, n1_9)      <+ l12_seg * ddt(I(n2_8, n2_9));
+        V(n1_9, n1_10)     <+ l12_seg * ddt(I(n2_9, n2_10));
+        V(n1_10, n1_11)    <+ l12_seg * ddt(I(n2_10, n2_11));
+        V(n1_11, n1_12)    <+ l12_seg * ddt(I(n2_11, n2_12));
+        V(n1_12, n1_13)    <+ l12_seg * ddt(I(n2_12, n2_13));
+        V(n1_13, n1_14)    <+ l12_seg * ddt(I(n2_13, n2_14));
+        V(n1_14, n1_15)    <+ l12_seg * ddt(I(n2_14, n2_15));
+        V(n1_15, n1_16)    <+ l12_seg * ddt(I(n2_15, n2_16));
+        V(n1_16, n1_17)    <+ l12_seg * ddt(I(n2_16, n2_17));
+        V(n1_17, n1_18)    <+ l12_seg * ddt(I(n2_17, n2_18));
+        V(n1_18, n1_19)    <+ l12_seg * ddt(I(n2_18, n2_19));
+        V(n1_19, n1_20)    <+ l12_seg * ddt(I(n2_19, n2_20));
+
+        V(n1_0, n1_1)      <+ l13_seg * ddt(I(n3_0, n3_1));
+        V(n1_1, n1_2)      <+ l13_seg * ddt(I(n3_1, n3_2));
+        V(n1_2, n1_3)      <+ l13_seg * ddt(I(n3_2, n3_3));
+        V(n1_3, n1_4)      <+ l13_seg * ddt(I(n3_3, n3_4));
+        V(n1_4, n1_5)      <+ l13_seg * ddt(I(n3_4, n3_5));
+        V(n1_5, n1_6)      <+ l13_seg * ddt(I(n3_5, n3_6));
+        V(n1_6, n1_7)      <+ l13_seg * ddt(I(n3_6, n3_7));
+        V(n1_7, n1_8)      <+ l13_seg * ddt(I(n3_7, n3_8));
+        V(n1_8, n1_9)      <+ l13_seg * ddt(I(n3_8, n3_9));
+        V(n1_9, n1_10)     <+ l13_seg * ddt(I(n3_9, n3_10));
+        V(n1_10, n1_11)    <+ l13_seg * ddt(I(n3_10, n3_11));
+        V(n1_11, n1_12)    <+ l13_seg * ddt(I(n3_11, n3_12));
+        V(n1_12, n1_13)    <+ l13_seg * ddt(I(n3_12, n3_13));
+        V(n1_13, n1_14)    <+ l13_seg * ddt(I(n3_13, n3_14));
+        V(n1_14, n1_15)    <+ l13_seg * ddt(I(n3_14, n3_15));
+        V(n1_15, n1_16)    <+ l13_seg * ddt(I(n3_15, n3_16));
+        V(n1_16, n1_17)    <+ l13_seg * ddt(I(n3_16, n3_17));
+        V(n1_17, n1_18)    <+ l13_seg * ddt(I(n3_17, n3_18));
+        V(n1_18, n1_19)    <+ l13_seg * ddt(I(n3_18, n3_19));
+        V(n1_19, n1_20)    <+ l13_seg * ddt(I(n3_19, n3_20));
+
+        V(n1_0, n1_1)      <+ l14_seg * ddt(I(n4_0, n4_1));
+        V(n1_1, n1_2)      <+ l14_seg * ddt(I(n4_1, n4_2));
+        V(n1_2, n1_3)      <+ l14_seg * ddt(I(n4_2, n4_3));
+        V(n1_3, n1_4)      <+ l14_seg * ddt(I(n4_3, n4_4));
+        V(n1_4, n1_5)      <+ l14_seg * ddt(I(n4_4, n4_5));
+        V(n1_5, n1_6)      <+ l14_seg * ddt(I(n4_5, n4_6));
+        V(n1_6, n1_7)      <+ l14_seg * ddt(I(n4_6, n4_7));
+        V(n1_7, n1_8)      <+ l14_seg * ddt(I(n4_7, n4_8));
+        V(n1_8, n1_9)      <+ l14_seg * ddt(I(n4_8, n4_9));
+        V(n1_9, n1_10)     <+ l14_seg * ddt(I(n4_9, n4_10));
+        V(n1_10, n1_11)    <+ l14_seg * ddt(I(n4_10, n4_11));
+        V(n1_11, n1_12)    <+ l14_seg * ddt(I(n4_11, n4_12));
+        V(n1_12, n1_13)    <+ l14_seg * ddt(I(n4_12, n4_13));
+        V(n1_13, n1_14)    <+ l14_seg * ddt(I(n4_13, n4_14));
+        V(n1_14, n1_15)    <+ l14_seg * ddt(I(n4_14, n4_15));
+        V(n1_15, n1_16)    <+ l14_seg * ddt(I(n4_15, n4_16));
+        V(n1_16, n1_17)    <+ l14_seg * ddt(I(n4_16, n4_17));
+        V(n1_17, n1_18)    <+ l14_seg * ddt(I(n4_17, n4_18));
+        V(n1_18, n1_19)    <+ l14_seg * ddt(I(n4_18, n4_19));
+        V(n1_19, n1_20)    <+ l14_seg * ddt(I(n4_19, n4_20));
+
+        V(n1_0, n1_1)      <+ l15_seg * ddt(I(n5_0, n5_1));
+        V(n1_1, n1_2)      <+ l15_seg * ddt(I(n5_1, n5_2));
+        V(n1_2, n1_3)      <+ l15_seg * ddt(I(n5_2, n5_3));
+        V(n1_3, n1_4)      <+ l15_seg * ddt(I(n5_3, n5_4));
+        V(n1_4, n1_5)      <+ l15_seg * ddt(I(n5_4, n5_5));
+        V(n1_5, n1_6)      <+ l15_seg * ddt(I(n5_5, n5_6));
+        V(n1_6, n1_7)      <+ l15_seg * ddt(I(n5_6, n5_7));
+        V(n1_7, n1_8)      <+ l15_seg * ddt(I(n5_7, n5_8));
+        V(n1_8, n1_9)      <+ l15_seg * ddt(I(n5_8, n5_9));
+        V(n1_9, n1_10)     <+ l15_seg * ddt(I(n5_9, n5_10));
+        V(n1_10, n1_11)    <+ l15_seg * ddt(I(n5_10, n5_11));
+        V(n1_11, n1_12)    <+ l15_seg * ddt(I(n5_11, n5_12));
+        V(n1_12, n1_13)    <+ l15_seg * ddt(I(n5_12, n5_13));
+        V(n1_13, n1_14)    <+ l15_seg * ddt(I(n5_13, n5_14));
+        V(n1_14, n1_15)    <+ l15_seg * ddt(I(n5_14, n5_15));
+        V(n1_15, n1_16)    <+ l15_seg * ddt(I(n5_15, n5_16));
+        V(n1_16, n1_17)    <+ l15_seg * ddt(I(n5_16, n5_17));
+        V(n1_17, n1_18)    <+ l15_seg * ddt(I(n5_17, n5_18));
+        V(n1_18, n1_19)    <+ l15_seg * ddt(I(n5_18, n5_19));
+        V(n1_19, n1_20)    <+ l15_seg * ddt(I(n5_19, n5_20));
+
+        // Self and mutual inductances (Line 2)
+        V(n2_0, n2_1)      <+ l12_seg * ddt(I(n1_0, n1_1));
+        V(n2_1, n2_2)      <+ l12_seg * ddt(I(n1_1, n1_2));
+        V(n2_2, n2_3)      <+ l12_seg * ddt(I(n1_2, n1_3));
+        V(n2_3, n2_4)      <+ l12_seg * ddt(I(n1_3, n1_4));
+        V(n2_4, n2_5)      <+ l12_seg * ddt(I(n1_4, n1_5));
+        V(n2_5, n2_6)      <+ l12_seg * ddt(I(n1_5, n1_6));
+        V(n2_6, n2_7)      <+ l12_seg * ddt(I(n1_6, n1_7));
+        V(n2_7, n2_8)      <+ l12_seg * ddt(I(n1_7, n1_8));
+        V(n2_8, n2_9)      <+ l12_seg * ddt(I(n1_8, n1_9));
+        V(n2_9, n2_10)     <+ l12_seg * ddt(I(n1_9, n1_10));
+        V(n2_10, n2_11)    <+ l12_seg * ddt(I(n1_10, n1_11));
+        V(n2_11, n2_12)    <+ l12_seg * ddt(I(n1_11, n1_12));
+        V(n2_12, n2_13)    <+ l12_seg * ddt(I(n1_12, n1_13));
+        V(n2_13, n2_14)    <+ l12_seg * ddt(I(n1_13, n1_14));
+        V(n2_14, n2_15)    <+ l12_seg * ddt(I(n1_14, n1_15));
+        V(n2_15, n2_16)    <+ l12_seg * ddt(I(n1_15, n1_16));
+        V(n2_16, n2_17)    <+ l12_seg * ddt(I(n1_16, n1_17));
+        V(n2_17, n2_18)    <+ l12_seg * ddt(I(n1_17, n1_18));
+        V(n2_18, n2_19)    <+ l12_seg * ddt(I(n1_18, n1_19));
+        V(n2_19, n2_20)    <+ l12_seg * ddt(I(n1_19, n1_20));
+
+        V(n2_0, n2_1)      <+ l22_seg * ddt(I(n2_0, n2_1));
+        V(n2_1, n2_2)      <+ l22_seg * ddt(I(n2_1, n2_2));
+        V(n2_2, n2_3)      <+ l22_seg * ddt(I(n2_2, n2_3));
+        V(n2_3, n2_4)      <+ l22_seg * ddt(I(n2_3, n2_4));
+        V(n2_4, n2_5)      <+ l22_seg * ddt(I(n2_4, n2_5));
+        V(n2_5, n2_6)      <+ l22_seg * ddt(I(n2_5, n2_6));
+        V(n2_6, n2_7)      <+ l22_seg * ddt(I(n2_6, n2_7));
+        V(n2_7, n2_8)      <+ l22_seg * ddt(I(n2_7, n2_8));
+        V(n2_8, n2_9)      <+ l22_seg * ddt(I(n2_8, n2_9));
+        V(n2_9, n2_10)     <+ l22_seg * ddt(I(n2_9, n2_10));
+        V(n2_10, n2_11)    <+ l22_seg * ddt(I(n2_10, n2_11));
+        V(n2_11, n2_12)    <+ l22_seg * ddt(I(n2_11, n2_12));
+        V(n2_12, n2_13)    <+ l22_seg * ddt(I(n2_12, n2_13));
+        V(n2_13, n2_14)    <+ l22_seg * ddt(I(n2_13, n2_14));
+        V(n2_14, n2_15)    <+ l22_seg * ddt(I(n2_14, n2_15));
+        V(n2_15, n2_16)    <+ l22_seg * ddt(I(n2_15, n2_16));
+        V(n2_16, n2_17)    <+ l22_seg * ddt(I(n2_16, n2_17));
+        V(n2_17, n2_18)    <+ l22_seg * ddt(I(n2_17, n2_18));
+        V(n2_18, n2_19)    <+ l22_seg * ddt(I(n2_18, n2_19));
+        V(n2_19, n2_20)    <+ l22_seg * ddt(I(n2_19, n2_20));
+
+        V(n2_0, n2_1)      <+ l23_seg * ddt(I(n3_0, n3_1));
+        V(n2_1, n2_2)      <+ l23_seg * ddt(I(n3_1, n3_2));
+        V(n2_2, n2_3)      <+ l23_seg * ddt(I(n3_2, n3_3));
+        V(n2_3, n2_4)      <+ l23_seg * ddt(I(n3_3, n3_4));
+        V(n2_4, n2_5)      <+ l23_seg * ddt(I(n3_4, n3_5));
+        V(n2_5, n2_6)      <+ l23_seg * ddt(I(n3_5, n3_6));
+        V(n2_6, n2_7)      <+ l23_seg * ddt(I(n3_6, n3_7));
+        V(n2_7, n2_8)      <+ l23_seg * ddt(I(n3_7, n3_8));
+        V(n2_8, n2_9)      <+ l23_seg * ddt(I(n3_8, n3_9));
+        V(n2_9, n2_10)     <+ l23_seg * ddt(I(n3_9, n3_10));
+        V(n2_10, n2_11)    <+ l23_seg * ddt(I(n3_10, n3_11));
+        V(n2_11, n2_12)    <+ l23_seg * ddt(I(n3_11, n3_12));
+        V(n2_12, n2_13)    <+ l23_seg * ddt(I(n3_12, n3_13));
+        V(n2_13, n2_14)    <+ l23_seg * ddt(I(n3_13, n3_14));
+        V(n2_14, n2_15)    <+ l23_seg * ddt(I(n3_14, n3_15));
+        V(n2_15, n2_16)    <+ l23_seg * ddt(I(n3_15, n3_16));
+        V(n2_16, n2_17)    <+ l23_seg * ddt(I(n3_16, n3_17));
+        V(n2_17, n2_18)    <+ l23_seg * ddt(I(n3_17, n3_18));
+        V(n2_18, n2_19)    <+ l23_seg * ddt(I(n3_18, n3_19));
+        V(n2_19, n2_20)    <+ l23_seg * ddt(I(n3_19, n3_20));
+
+        V(n2_0, n2_1)      <+ l24_seg * ddt(I(n4_0, n4_1));
+        V(n2_1, n2_2)      <+ l24_seg * ddt(I(n4_1, n4_2));
+        V(n2_2, n2_3)      <+ l24_seg * ddt(I(n4_2, n4_3));
+        V(n2_3, n2_4)      <+ l24_seg * ddt(I(n4_3, n4_4));
+        V(n2_4, n2_5)      <+ l24_seg * ddt(I(n4_4, n4_5));
+        V(n2_5, n2_6)      <+ l24_seg * ddt(I(n4_5, n4_6));
+        V(n2_6, n2_7)      <+ l24_seg * ddt(I(n4_6, n4_7));
+        V(n2_7, n2_8)      <+ l24_seg * ddt(I(n4_7, n4_8));
+        V(n2_8, n2_9)      <+ l24_seg * ddt(I(n4_8, n4_9));
+        V(n2_9, n2_10)     <+ l24_seg * ddt(I(n4_9, n4_10));
+        V(n2_10, n2_11)    <+ l24_seg * ddt(I(n4_10, n4_11));
+        V(n2_11, n2_12)    <+ l24_seg * ddt(I(n4_11, n4_12));
+        V(n2_12, n2_13)    <+ l24_seg * ddt(I(n4_12, n4_13));
+        V(n2_13, n2_14)    <+ l24_seg * ddt(I(n4_13, n4_14));
+        V(n2_14, n2_15)    <+ l24_seg * ddt(I(n4_14, n4_15));
+        V(n2_15, n2_16)    <+ l24_seg * ddt(I(n4_15, n4_16));
+        V(n2_16, n2_17)    <+ l24_seg * ddt(I(n4_16, n4_17));
+        V(n2_17, n2_18)    <+ l24_seg * ddt(I(n4_17, n4_18));
+        V(n2_18, n2_19)    <+ l24_seg * ddt(I(n4_18, n4_19));
+        V(n2_19, n2_20)    <+ l24_seg * ddt(I(n4_19, n4_20));
+
+        V(n2_0, n2_1)      <+ l25_seg * ddt(I(n5_0, n5_1));
+        V(n2_1, n2_2)      <+ l25_seg * ddt(I(n5_1, n5_2));
+        V(n2_2, n2_3)      <+ l25_seg * ddt(I(n5_2, n5_3));
+        V(n2_3, n2_4)      <+ l25_seg * ddt(I(n5_3, n5_4));
+        V(n2_4, n2_5)      <+ l25_seg * ddt(I(n5_4, n5_5));
+        V(n2_5, n2_6)      <+ l25_seg * ddt(I(n5_5, n5_6));
+        V(n2_6, n2_7)      <+ l25_seg * ddt(I(n5_6, n5_7));
+        V(n2_7, n2_8)      <+ l25_seg * ddt(I(n5_7, n5_8));
+        V(n2_8, n2_9)      <+ l25_seg * ddt(I(n5_8, n5_9));
+        V(n2_9, n2_10)     <+ l25_seg * ddt(I(n5_9, n5_10));
+        V(n2_10, n2_11)    <+ l25_seg * ddt(I(n5_10, n5_11));
+        V(n2_11, n2_12)    <+ l25_seg * ddt(I(n5_11, n5_12));
+        V(n2_12, n2_13)    <+ l25_seg * ddt(I(n5_12, n5_13));
+        V(n2_13, n2_14)    <+ l25_seg * ddt(I(n5_13, n5_14));
+        V(n2_14, n2_15)    <+ l25_seg * ddt(I(n5_14, n5_15));
+        V(n2_15, n2_16)    <+ l25_seg * ddt(I(n5_15, n5_16));
+        V(n2_16, n2_17)    <+ l25_seg * ddt(I(n5_16, n5_17));
+        V(n2_17, n2_18)    <+ l25_seg * ddt(I(n5_17, n5_18));
+        V(n2_18, n2_19)    <+ l25_seg * ddt(I(n5_18, n5_19));
+        V(n2_19, n2_20)    <+ l25_seg * ddt(I(n5_19, n5_20));
+
+        // Self and mutual inductances (Line 3)
+        V(n3_0, n3_1)      <+ l13_seg * ddt(I(n1_0, n1_1));
+        V(n3_1, n3_2)      <+ l13_seg * ddt(I(n1_1, n1_2));
+        V(n3_2, n3_3)      <+ l13_seg * ddt(I(n1_2, n1_3));
+        V(n3_3, n3_4)      <+ l13_seg * ddt(I(n1_3, n1_4));
+        V(n3_4, n3_5)      <+ l13_seg * ddt(I(n1_4, n1_5));
+        V(n3_5, n3_6)      <+ l13_seg * ddt(I(n1_5, n1_6));
+        V(n3_6, n3_7)      <+ l13_seg * ddt(I(n1_6, n1_7));
+        V(n3_7, n3_8)      <+ l13_seg * ddt(I(n1_7, n1_8));
+        V(n3_8, n3_9)      <+ l13_seg * ddt(I(n1_8, n1_9));
+        V(n3_9, n3_10)     <+ l13_seg * ddt(I(n1_9, n1_10));
+        V(n3_10, n3_11)    <+ l13_seg * ddt(I(n1_10, n1_11));
+        V(n3_11, n3_12)    <+ l13_seg * ddt(I(n1_11, n1_12));
+        V(n3_12, n3_13)    <+ l13_seg * ddt(I(n1_12, n1_13));
+        V(n3_13, n3_14)    <+ l13_seg * ddt(I(n1_13, n1_14));
+        V(n3_14, n3_15)    <+ l13_seg * ddt(I(n1_14, n1_15));
+        V(n3_15, n3_16)    <+ l13_seg * ddt(I(n1_15, n1_16));
+        V(n3_16, n3_17)    <+ l13_seg * ddt(I(n1_16, n1_17));
+        V(n3_17, n3_18)    <+ l13_seg * ddt(I(n1_17, n1_18));
+        V(n3_18, n3_19)    <+ l13_seg * ddt(I(n1_18, n1_19));
+        V(n3_19, n3_20)    <+ l13_seg * ddt(I(n1_19, n1_20));
+
+        V(n3_0, n3_1)      <+ l23_seg * ddt(I(n2_0, n2_1));
+        V(n3_1, n3_2)      <+ l23_seg * ddt(I(n2_1, n2_2));
+        V(n3_2, n3_3)      <+ l23_seg * ddt(I(n2_2, n2_3));
+        V(n3_3, n3_4)      <+ l23_seg * ddt(I(n2_3, n2_4));
+        V(n3_4, n3_5)      <+ l23_seg * ddt(I(n2_4, n2_5));
+        V(n3_5, n3_6)      <+ l23_seg * ddt(I(n2_5, n2_6));
+        V(n3_6, n3_7)      <+ l23_seg * ddt(I(n2_6, n2_7));
+        V(n3_7, n3_8)      <+ l23_seg * ddt(I(n2_7, n2_8));
+        V(n3_8, n3_9)      <+ l23_seg * ddt(I(n2_8, n2_9));
+        V(n3_9, n3_10)     <+ l23_seg * ddt(I(n2_9, n2_10));
+        V(n3_10, n3_11)    <+ l23_seg * ddt(I(n2_10, n2_11));
+        V(n3_11, n3_12)    <+ l23_seg * ddt(I(n2_11, n2_12));
+        V(n3_12, n3_13)    <+ l23_seg * ddt(I(n2_12, n2_13));
+        V(n3_13, n3_14)    <+ l23_seg * ddt(I(n2_13, n2_14));
+        V(n3_14, n3_15)    <+ l23_seg * ddt(I(n2_14, n2_15));
+        V(n3_15, n3_16)    <+ l23_seg * ddt(I(n2_15, n2_16));
+        V(n3_16, n3_17)    <+ l23_seg * ddt(I(n2_16, n2_17));
+        V(n3_17, n3_18)    <+ l23_seg * ddt(I(n2_17, n2_18));
+        V(n3_18, n3_19)    <+ l23_seg * ddt(I(n2_18, n2_19));
+        V(n3_19, n3_20)    <+ l23_seg * ddt(I(n2_19, n2_20));
+
+        V(n3_0, n3_1)      <+ l33_seg * ddt(I(n3_0, n3_1));
+        V(n3_1, n3_2)      <+ l33_seg * ddt(I(n3_1, n3_2));
+        V(n3_2, n3_3)      <+ l33_seg * ddt(I(n3_2, n3_3));
+        V(n3_3, n3_4)      <+ l33_seg * ddt(I(n3_3, n3_4));
+        V(n3_4, n3_5)      <+ l33_seg * ddt(I(n3_4, n3_5));
+        V(n3_5, n3_6)      <+ l33_seg * ddt(I(n3_5, n3_6));
+        V(n3_6, n3_7)      <+ l33_seg * ddt(I(n3_6, n3_7));
+        V(n3_7, n3_8)      <+ l33_seg * ddt(I(n3_7, n3_8));
+        V(n3_8, n3_9)      <+ l33_seg * ddt(I(n3_8, n3_9));
+        V(n3_9, n3_10)     <+ l33_seg * ddt(I(n3_9, n3_10));
+        V(n3_10, n3_11)    <+ l33_seg * ddt(I(n3_10, n3_11));
+        V(n3_11, n3_12)    <+ l33_seg * ddt(I(n3_11, n3_12));
+        V(n3_12, n3_13)    <+ l33_seg * ddt(I(n3_12, n3_13));
+        V(n3_13, n3_14)    <+ l33_seg * ddt(I(n3_13, n3_14));
+        V(n3_14, n3_15)    <+ l33_seg * ddt(I(n3_14, n3_15));
+        V(n3_15, n3_16)    <+ l33_seg * ddt(I(n3_15, n3_16));
+        V(n3_16, n3_17)    <+ l33_seg * ddt(I(n3_16, n3_17));
+        V(n3_17, n3_18)    <+ l33_seg * ddt(I(n3_17, n3_18));
+        V(n3_18, n3_19)    <+ l33_seg * ddt(I(n3_18, n3_19));
+        V(n3_19, n3_20)    <+ l33_seg * ddt(I(n3_19, n3_20));
+
+        V(n3_0, n3_1)      <+ l34_seg * ddt(I(n4_0, n4_1));
+        V(n3_1, n3_2)      <+ l34_seg * ddt(I(n4_1, n4_2));
+        V(n3_2, n3_3)      <+ l34_seg * ddt(I(n4_2, n4_3));
+        V(n3_3, n3_4)      <+ l34_seg * ddt(I(n4_3, n4_4));
+        V(n3_4, n3_5)      <+ l34_seg * ddt(I(n4_4, n4_5));
+        V(n3_5, n3_6)      <+ l34_seg * ddt(I(n4_5, n4_6));
+        V(n3_6, n3_7)      <+ l34_seg * ddt(I(n4_6, n4_7));
+        V(n3_7, n3_8)      <+ l34_seg * ddt(I(n4_7, n4_8));
+        V(n3_8, n3_9)      <+ l34_seg * ddt(I(n4_8, n4_9));
+        V(n3_9, n3_10)     <+ l34_seg * ddt(I(n4_9, n4_10));
+        V(n3_10, n3_11)    <+ l34_seg * ddt(I(n4_10, n4_11));
+        V(n3_11, n3_12)    <+ l34_seg * ddt(I(n4_11, n4_12));
+        V(n3_12, n3_13)    <+ l34_seg * ddt(I(n4_12, n4_13));
+        V(n3_13, n3_14)    <+ l34_seg * ddt(I(n4_13, n4_14));
+        V(n3_14, n3_15)    <+ l34_seg * ddt(I(n4_14, n4_15));
+        V(n3_15, n3_16)    <+ l34_seg * ddt(I(n4_15, n4_16));
+        V(n3_16, n3_17)    <+ l34_seg * ddt(I(n4_16, n4_17));
+        V(n3_17, n3_18)    <+ l34_seg * ddt(I(n4_17, n4_18));
+        V(n3_18, n3_19)    <+ l34_seg * ddt(I(n4_18, n4_19));
+        V(n3_19, n3_20)    <+ l34_seg * ddt(I(n4_19, n4_20));
+
+        V(n3_0, n3_1)      <+ l35_seg * ddt(I(n5_0, n5_1));
+        V(n3_1, n3_2)      <+ l35_seg * ddt(I(n5_1, n5_2));
+        V(n3_2, n3_3)      <+ l35_seg * ddt(I(n5_2, n5_3));
+        V(n3_3, n3_4)      <+ l35_seg * ddt(I(n5_3, n5_4));
+        V(n3_4, n3_5)      <+ l35_seg * ddt(I(n5_4, n5_5));
+        V(n3_5, n3_6)      <+ l35_seg * ddt(I(n5_5, n5_6));
+        V(n3_6, n3_7)      <+ l35_seg * ddt(I(n5_6, n5_7));
+        V(n3_7, n3_8)      <+ l35_seg * ddt(I(n5_7, n5_8));
+        V(n3_8, n3_9)      <+ l35_seg * ddt(I(n5_8, n5_9));
+        V(n3_9, n3_10)     <+ l35_seg * ddt(I(n5_9, n5_10));
+        V(n3_10, n3_11)    <+ l35_seg * ddt(I(n5_10, n5_11));
+        V(n3_11, n3_12)    <+ l35_seg * ddt(I(n5_11, n5_12));
+        V(n3_12, n3_13)    <+ l35_seg * ddt(I(n5_12, n5_13));
+        V(n3_13, n3_14)    <+ l35_seg * ddt(I(n5_13, n5_14));
+        V(n3_14, n3_15)    <+ l35_seg * ddt(I(n5_14, n5_15));
+        V(n3_15, n3_16)    <+ l35_seg * ddt(I(n5_15, n5_16));
+        V(n3_16, n3_17)    <+ l35_seg * ddt(I(n5_16, n5_17));
+        V(n3_17, n3_18)    <+ l35_seg * ddt(I(n5_17, n5_18));
+        V(n3_18, n3_19)    <+ l35_seg * ddt(I(n5_18, n5_19));
+        V(n3_19, n3_20)    <+ l35_seg * ddt(I(n5_19, n5_20));
+
+        // Self and mutual inductances (Line 4)
+        V(n4_0, n4_1)      <+ l14_seg * ddt(I(n1_0, n1_1));
+        V(n4_1, n4_2)      <+ l14_seg * ddt(I(n1_1, n1_2));
+        V(n4_2, n4_3)      <+ l14_seg * ddt(I(n1_2, n1_3));
+        V(n4_3, n4_4)      <+ l14_seg * ddt(I(n1_3, n1_4));
+        V(n4_4, n4_5)      <+ l14_seg * ddt(I(n1_4, n1_5));
+        V(n4_5, n4_6)      <+ l14_seg * ddt(I(n1_5, n1_6));
+        V(n4_6, n4_7)      <+ l14_seg * ddt(I(n1_6, n1_7));
+        V(n4_7, n4_8)      <+ l14_seg * ddt(I(n1_7, n1_8));
+        V(n4_8, n4_9)      <+ l14_seg * ddt(I(n1_8, n1_9));
+        V(n4_9, n4_10)     <+ l14_seg * ddt(I(n1_9, n1_10));
+        V(n4_10, n4_11)    <+ l14_seg * ddt(I(n1_10, n1_11));
+        V(n4_11, n4_12)    <+ l14_seg * ddt(I(n1_11, n1_12));
+        V(n4_12, n4_13)    <+ l14_seg * ddt(I(n1_12, n1_13));
+        V(n4_13, n4_14)    <+ l14_seg * ddt(I(n1_13, n1_14));
+        V(n4_14, n4_15)    <+ l14_seg * ddt(I(n1_14, n1_15));
+        V(n4_15, n4_16)    <+ l14_seg * ddt(I(n1_15, n1_16));
+        V(n4_16, n4_17)    <+ l14_seg * ddt(I(n1_16, n1_17));
+        V(n4_17, n4_18)    <+ l14_seg * ddt(I(n1_17, n1_18));
+        V(n4_18, n4_19)    <+ l14_seg * ddt(I(n1_18, n1_19));
+        V(n4_19, n4_20)    <+ l14_seg * ddt(I(n1_19, n1_20));
+
+        V(n4_0, n4_1)      <+ l24_seg * ddt(I(n2_0, n2_1));
+        V(n4_1, n4_2)      <+ l24_seg * ddt(I(n2_1, n2_2));
+        V(n4_2, n4_3)      <+ l24_seg * ddt(I(n2_2, n2_3));
+        V(n4_3, n4_4)      <+ l24_seg * ddt(I(n2_3, n2_4));
+        V(n4_4, n4_5)      <+ l24_seg * ddt(I(n2_4, n2_5));
+        V(n4_5, n4_6)      <+ l24_seg * ddt(I(n2_5, n2_6));
+        V(n4_6, n4_7)      <+ l24_seg * ddt(I(n2_6, n2_7));
+        V(n4_7, n4_8)      <+ l24_seg * ddt(I(n2_7, n2_8));
+        V(n4_8, n4_9)      <+ l24_seg * ddt(I(n2_8, n2_9));
+        V(n4_9, n4_10)     <+ l24_seg * ddt(I(n2_9, n2_10));
+        V(n4_10, n4_11)    <+ l24_seg * ddt(I(n2_10, n2_11));
+        V(n4_11, n4_12)    <+ l24_seg * ddt(I(n2_11, n2_12));
+        V(n4_12, n4_13)    <+ l24_seg * ddt(I(n2_12, n2_13));
+        V(n4_13, n4_14)    <+ l24_seg * ddt(I(n2_13, n2_14));
+        V(n4_14, n4_15)    <+ l24_seg * ddt(I(n2_14, n2_15));
+        V(n4_15, n4_16)    <+ l24_seg * ddt(I(n2_15, n2_16));
+        V(n4_16, n4_17)    <+ l24_seg * ddt(I(n2_16, n2_17));
+        V(n4_17, n4_18)    <+ l24_seg * ddt(I(n2_17, n2_18));
+        V(n4_18, n4_19)    <+ l24_seg * ddt(I(n2_18, n2_19));
+        V(n4_19, n4_20)    <+ l24_seg * ddt(I(n2_19, n2_20));
+
+        V(n4_0, n4_1)      <+ l34_seg * ddt(I(n3_0, n3_1));
+        V(n4_1, n4_2)      <+ l34_seg * ddt(I(n3_1, n3_2));
+        V(n4_2, n4_3)      <+ l34_seg * ddt(I(n3_2, n3_3));
+        V(n4_3, n4_4)      <+ l34_seg * ddt(I(n3_3, n3_4));
+        V(n4_4, n4_5)      <+ l34_seg * ddt(I(n3_4, n3_5));
+        V(n4_5, n4_6)      <+ l34_seg * ddt(I(n3_5, n3_6));
+        V(n4_6, n4_7)      <+ l34_seg * ddt(I(n3_6, n3_7));
+        V(n4_7, n4_8)      <+ l34_seg * ddt(I(n3_7, n3_8));
+        V(n4_8, n4_9)      <+ l34_seg * ddt(I(n3_8, n3_9));
+        V(n4_9, n4_10)     <+ l34_seg * ddt(I(n3_9, n3_10));
+        V(n4_10, n4_11)    <+ l34_seg * ddt(I(n3_10, n3_11));
+        V(n4_11, n4_12)    <+ l34_seg * ddt(I(n3_11, n3_12));
+        V(n4_12, n4_13)    <+ l34_seg * ddt(I(n3_12, n3_13));
+        V(n4_13, n4_14)    <+ l34_seg * ddt(I(n3_13, n3_14));
+        V(n4_14, n4_15)    <+ l34_seg * ddt(I(n3_14, n3_15));
+        V(n4_15, n4_16)    <+ l34_seg * ddt(I(n3_15, n3_16));
+        V(n4_16, n4_17)    <+ l34_seg * ddt(I(n3_16, n3_17));
+        V(n4_17, n4_18)    <+ l34_seg * ddt(I(n3_17, n3_18));
+        V(n4_18, n4_19)    <+ l34_seg * ddt(I(n3_18, n3_19));
+        V(n4_19, n4_20)    <+ l34_seg * ddt(I(n3_19, n3_20));
+
+        V(n4_0, n4_1)      <+ l44_seg * ddt(I(n4_0, n4_1));
+        V(n4_1, n4_2)      <+ l44_seg * ddt(I(n4_1, n4_2));
+        V(n4_2, n4_3)      <+ l44_seg * ddt(I(n4_2, n4_3));
+        V(n4_3, n4_4)      <+ l44_seg * ddt(I(n4_3, n4_4));
+        V(n4_4, n4_5)      <+ l44_seg * ddt(I(n4_4, n4_5));
+        V(n4_5, n4_6)      <+ l44_seg * ddt(I(n4_5, n4_6));
+        V(n4_6, n4_7)      <+ l44_seg * ddt(I(n4_6, n4_7));
+        V(n4_7, n4_8)      <+ l44_seg * ddt(I(n4_7, n4_8));
+        V(n4_8, n4_9)      <+ l44_seg * ddt(I(n4_8, n4_9));
+        V(n4_9, n4_10)     <+ l44_seg * ddt(I(n4_9, n4_10));
+        V(n4_10, n4_11)    <+ l44_seg * ddt(I(n4_10, n4_11));
+        V(n4_11, n4_12)    <+ l44_seg * ddt(I(n4_11, n4_12));
+        V(n4_12, n4_13)    <+ l44_seg * ddt(I(n4_12, n4_13));
+        V(n4_13, n4_14)    <+ l44_seg * ddt(I(n4_13, n4_14));
+        V(n4_14, n4_15)    <+ l44_seg * ddt(I(n4_14, n4_15));
+        V(n4_15, n4_16)    <+ l44_seg * ddt(I(n4_15, n4_16));
+        V(n4_16, n4_17)    <+ l44_seg * ddt(I(n4_16, n4_17));
+        V(n4_17, n4_18)    <+ l44_seg * ddt(I(n4_17, n4_18));
+        V(n4_18, n4_19)    <+ l44_seg * ddt(I(n4_18, n4_19));
+        V(n4_19, n4_20)    <+ l44_seg * ddt(I(n4_19, n4_20));
+
+        V(n4_0, n4_1)      <+ l45_seg * ddt(I(n5_0, n5_1));
+        V(n4_1, n4_2)      <+ l45_seg * ddt(I(n5_1, n5_2));
+        V(n4_2, n4_3)      <+ l45_seg * ddt(I(n5_2, n5_3));
+        V(n4_3, n4_4)      <+ l45_seg * ddt(I(n5_3, n5_4));
+        V(n4_4, n4_5)      <+ l45_seg * ddt(I(n5_4, n5_5));
+        V(n4_5, n4_6)      <+ l45_seg * ddt(I(n5_5, n5_6));
+        V(n4_6, n4_7)      <+ l45_seg * ddt(I(n5_6, n5_7));
+        V(n4_7, n4_8)      <+ l45_seg * ddt(I(n5_7, n5_8));
+        V(n4_8, n4_9)      <+ l45_seg * ddt(I(n5_8, n5_9));
+        V(n4_9, n4_10)     <+ l45_seg * ddt(I(n5_9, n5_10));
+        V(n4_10, n4_11)    <+ l45_seg * ddt(I(n5_10, n5_11));
+        V(n4_11, n4_12)    <+ l45_seg * ddt(I(n5_11, n5_12));
+        V(n4_12, n4_13)    <+ l45_seg * ddt(I(n5_12, n5_13));
+        V(n4_13, n4_14)    <+ l45_seg * ddt(I(n5_13, n5_14));
+        V(n4_14, n4_15)    <+ l45_seg * ddt(I(n5_14, n5_15));
+        V(n4_15, n4_16)    <+ l45_seg * ddt(I(n5_15, n5_16));
+        V(n4_16, n4_17)    <+ l45_seg * ddt(I(n5_16, n5_17));
+        V(n4_17, n4_18)    <+ l45_seg * ddt(I(n5_17, n5_18));
+        V(n4_18, n4_19)    <+ l45_seg * ddt(I(n5_18, n5_19));
+        V(n4_19, n4_20)    <+ l45_seg * ddt(I(n5_19, n5_20));
+
+        // Self and mutual inductances (Line 5)
+        V(n5_0, n5_1)      <+ l15_seg * ddt(I(n1_0, n1_1));
+        V(n5_1, n5_2)      <+ l15_seg * ddt(I(n1_1, n1_2));
+        V(n5_2, n5_3)      <+ l15_seg * ddt(I(n1_2, n1_3));
+        V(n5_3, n5_4)      <+ l15_seg * ddt(I(n1_3, n1_4));
+        V(n5_4, n5_5)      <+ l15_seg * ddt(I(n1_4, n1_5));
+        V(n5_5, n5_6)      <+ l15_seg * ddt(I(n1_5, n1_6));
+        V(n5_6, n5_7)      <+ l15_seg * ddt(I(n1_6, n1_7));
+        V(n5_7, n5_8)      <+ l15_seg * ddt(I(n1_7, n1_8));
+        V(n5_8, n5_9)      <+ l15_seg * ddt(I(n1_8, n1_9));
+        V(n5_9, n5_10)     <+ l15_seg * ddt(I(n1_9, n1_10));
+        V(n5_10, n5_11)    <+ l15_seg * ddt(I(n1_10, n1_11));
+        V(n5_11, n5_12)    <+ l15_seg * ddt(I(n1_11, n1_12));
+        V(n5_12, n5_13)    <+ l15_seg * ddt(I(n1_12, n1_13));
+        V(n5_13, n5_14)    <+ l15_seg * ddt(I(n1_13, n1_14));
+        V(n5_14, n5_15)    <+ l15_seg * ddt(I(n1_14, n1_15));
+        V(n5_15, n5_16)    <+ l15_seg * ddt(I(n1_15, n1_16));
+        V(n5_16, n5_17)    <+ l15_seg * ddt(I(n1_16, n1_17));
+        V(n5_17, n5_18)    <+ l15_seg * ddt(I(n1_17, n1_18));
+        V(n5_18, n5_19)    <+ l15_seg * ddt(I(n1_18, n1_19));
+        V(n5_19, n5_20)    <+ l15_seg * ddt(I(n1_19, n1_20));
+
+        V(n5_0, n5_1)      <+ l25_seg * ddt(I(n2_0, n2_1));
+        V(n5_1, n5_2)      <+ l25_seg * ddt(I(n2_1, n2_2));
+        V(n5_2, n5_3)      <+ l25_seg * ddt(I(n2_2, n2_3));
+        V(n5_3, n5_4)      <+ l25_seg * ddt(I(n2_3, n2_4));
+        V(n5_4, n5_5)      <+ l25_seg * ddt(I(n2_4, n2_5));
+        V(n5_5, n5_6)      <+ l25_seg * ddt(I(n2_5, n2_6));
+        V(n5_6, n5_7)      <+ l25_seg * ddt(I(n2_6, n2_7));
+        V(n5_7, n5_8)      <+ l25_seg * ddt(I(n2_7, n2_8));
+        V(n5_8, n5_9)      <+ l25_seg * ddt(I(n2_8, n2_9));
+        V(n5_9, n5_10)     <+ l25_seg * ddt(I(n2_9, n2_10));
+        V(n5_10, n5_11)    <+ l25_seg * ddt(I(n2_10, n2_11));
+        V(n5_11, n5_12)    <+ l25_seg * ddt(I(n2_11, n2_12));
+        V(n5_12, n5_13)    <+ l25_seg * ddt(I(n2_12, n2_13));
+        V(n5_13, n5_14)    <+ l25_seg * ddt(I(n2_13, n2_14));
+        V(n5_14, n5_15)    <+ l25_seg * ddt(I(n2_14, n2_15));
+        V(n5_15, n5_16)    <+ l25_seg * ddt(I(n2_15, n2_16));
+        V(n5_16, n5_17)    <+ l25_seg * ddt(I(n2_16, n2_17));
+        V(n5_17, n5_18)    <+ l25_seg * ddt(I(n2_17, n2_18));
+        V(n5_18, n5_19)    <+ l25_seg * ddt(I(n2_18, n2_19));
+        V(n5_19, n5_20)    <+ l25_seg * ddt(I(n2_19, n2_20));
+
+        V(n5_0, n5_1)      <+ l35_seg * ddt(I(n3_0, n3_1));
+        V(n5_1, n5_2)      <+ l35_seg * ddt(I(n3_1, n3_2));
+        V(n5_2, n5_3)      <+ l35_seg * ddt(I(n3_2, n3_3));
+        V(n5_3, n5_4)      <+ l35_seg * ddt(I(n3_3, n3_4));
+        V(n5_4, n5_5)      <+ l35_seg * ddt(I(n3_4, n3_5));
+        V(n5_5, n5_6)      <+ l35_seg * ddt(I(n3_5, n3_6));
+        V(n5_6, n5_7)      <+ l35_seg * ddt(I(n3_6, n3_7));
+        V(n5_7, n5_8)      <+ l35_seg * ddt(I(n3_7, n3_8));
+        V(n5_8, n5_9)      <+ l35_seg * ddt(I(n3_8, n3_9));
+        V(n5_9, n5_10)     <+ l35_seg * ddt(I(n3_9, n3_10));
+        V(n5_10, n5_11)    <+ l35_seg * ddt(I(n3_10, n3_11));
+        V(n5_11, n5_12)    <+ l35_seg * ddt(I(n3_11, n3_12));
+        V(n5_12, n5_13)    <+ l35_seg * ddt(I(n3_12, n3_13));
+        V(n5_13, n5_14)    <+ l35_seg * ddt(I(n3_13, n3_14));
+        V(n5_14, n5_15)    <+ l35_seg * ddt(I(n3_14, n3_15));
+        V(n5_15, n5_16)    <+ l35_seg * ddt(I(n3_15, n3_16));
+        V(n5_16, n5_17)    <+ l35_seg * ddt(I(n3_16, n3_17));
+        V(n5_17, n5_18)    <+ l35_seg * ddt(I(n3_17, n3_18));
+        V(n5_18, n5_19)    <+ l35_seg * ddt(I(n3_18, n3_19));
+        V(n5_19, n5_20)    <+ l35_seg * ddt(I(n3_19, n3_20));
+
+        V(n5_0, n5_1)      <+ l45_seg * ddt(I(n4_0, n4_1));
+        V(n5_1, n5_2)      <+ l45_seg * ddt(I(n4_1, n4_2));
+        V(n5_2, n5_3)      <+ l45_seg * ddt(I(n4_2, n4_3));
+        V(n5_3, n5_4)      <+ l45_seg * ddt(I(n4_3, n4_4));
+        V(n5_4, n5_5)      <+ l45_seg * ddt(I(n4_4, n4_5));
+        V(n5_5, n5_6)      <+ l45_seg * ddt(I(n4_5, n4_6));
+        V(n5_6, n5_7)      <+ l45_seg * ddt(I(n4_6, n4_7));
+        V(n5_7, n5_8)      <+ l45_seg * ddt(I(n4_7, n4_8));
+        V(n5_8, n5_9)      <+ l45_seg * ddt(I(n4_8, n4_9));
+        V(n5_9, n5_10)     <+ l45_seg * ddt(I(n4_9, n4_10));
+        V(n5_10, n5_11)    <+ l45_seg * ddt(I(n4_10, n4_11));
+        V(n5_11, n5_12)    <+ l45_seg * ddt(I(n4_11, n4_12));
+        V(n5_12, n5_13)    <+ l45_seg * ddt(I(n4_12, n4_13));
+        V(n5_13, n5_14)    <+ l45_seg * ddt(I(n4_13, n4_14));
+        V(n5_14, n5_15)    <+ l45_seg * ddt(I(n4_14, n4_15));
+        V(n5_15, n5_16)    <+ l45_seg * ddt(I(n4_15, n4_16));
+        V(n5_16, n5_17)    <+ l45_seg * ddt(I(n4_16, n4_17));
+        V(n5_17, n5_18)    <+ l45_seg * ddt(I(n4_17, n4_18));
+        V(n5_18, n5_19)    <+ l45_seg * ddt(I(n4_18, n4_19));
+        V(n5_19, n5_20)    <+ l45_seg * ddt(I(n4_19, n4_20));
+
+        V(n5_0, n5_1)      <+ l55_seg * ddt(I(n5_0, n5_1));
+        V(n5_1, n5_2)      <+ l55_seg * ddt(I(n5_1, n5_2));
+        V(n5_2, n5_3)      <+ l55_seg * ddt(I(n5_2, n5_3));
+        V(n5_3, n5_4)      <+ l55_seg * ddt(I(n5_3, n5_4));
+        V(n5_4, n5_5)      <+ l55_seg * ddt(I(n5_4, n5_5));
+        V(n5_5, n5_6)      <+ l55_seg * ddt(I(n5_5, n5_6));
+        V(n5_6, n5_7)      <+ l55_seg * ddt(I(n5_6, n5_7));
+        V(n5_7, n5_8)      <+ l55_seg * ddt(I(n5_7, n5_8));
+        V(n5_8, n5_9)      <+ l55_seg * ddt(I(n5_8, n5_9));
+        V(n5_9, n5_10)     <+ l55_seg * ddt(I(n5_9, n5_10));
+        V(n5_10, n5_11)    <+ l55_seg * ddt(I(n5_10, n5_11));
+        V(n5_11, n5_12)    <+ l55_seg * ddt(I(n5_11, n5_12));
+        V(n5_12, n5_13)    <+ l55_seg * ddt(I(n5_12, n5_13));
+        V(n5_13, n5_14)    <+ l55_seg * ddt(I(n5_13, n5_14));
+        V(n5_14, n5_15)    <+ l55_seg * ddt(I(n5_14, n5_15));
+        V(n5_15, n5_16)    <+ l55_seg * ddt(I(n5_15, n5_16));
+        V(n5_16, n5_17)    <+ l55_seg * ddt(I(n5_16, n5_17));
+        V(n5_17, n5_18)    <+ l55_seg * ddt(I(n5_17, n5_18));
+        V(n5_18, n5_19)    <+ l55_seg * ddt(I(n5_18, n5_19));
+        V(n5_19, n5_20)    <+ l55_seg * ddt(I(n5_19, n5_20));
+
+        // Shunt capacitances (Line 1)
+        I(nc11_0, gnd)     <+ c11_seg / 2.0 * ddt(V(nc11_0, gnd));
+        I(nc11_1, gnd)     <+ c11_seg * ddt(V(nc11_1, gnd));
+        I(nc11_2, gnd)     <+ c11_seg * ddt(V(nc11_2, gnd));
+        I(nc11_3, gnd)     <+ c11_seg * ddt(V(nc11_3, gnd));
+        I(nc11_4, gnd)     <+ c11_seg * ddt(V(nc11_4, gnd));
+        I(nc11_5, gnd)     <+ c11_seg * ddt(V(nc11_5, gnd));
+        I(nc11_6, gnd)     <+ c11_seg * ddt(V(nc11_6, gnd));
+        I(nc11_7, gnd)     <+ c11_seg * ddt(V(nc11_7, gnd));
+        I(nc11_8, gnd)     <+ c11_seg * ddt(V(nc11_8, gnd));
+        I(nc11_9, gnd)     <+ c11_seg * ddt(V(nc11_9, gnd));
+        I(nc11_10, gnd)    <+ c11_seg * ddt(V(nc11_10, gnd));
+        I(nc11_11, gnd)    <+ c11_seg * ddt(V(nc11_11, gnd));
+        I(nc11_12, gnd)    <+ c11_seg * ddt(V(nc11_12, gnd));
+        I(nc11_13, gnd)    <+ c11_seg * ddt(V(nc11_13, gnd));
+        I(nc11_14, gnd)    <+ c11_seg * ddt(V(nc11_14, gnd));
+        I(nc11_15, gnd)    <+ c11_seg * ddt(V(nc11_15, gnd));
+        I(nc11_16, gnd)    <+ c11_seg * ddt(V(nc11_16, gnd));
+        I(nc11_17, gnd)    <+ c11_seg * ddt(V(nc11_17, gnd));
+        I(nc11_18, gnd)    <+ c11_seg * ddt(V(nc11_18, gnd));
+        I(nc11_19, gnd)    <+ c11_seg * ddt(V(nc11_19, gnd));
+        I(nc11_20, gnd)    <+ c11_seg / 2.0 * ddt(V(nc11_20, gnd));
+
+        // Shunt capacitances (Line 2)
+        I(nc22_0, gnd)     <+ c22_seg / 2.0 * ddt(V(nc22_0, gnd));
+        I(nc22_1, gnd)     <+ c22_seg * ddt(V(nc22_1, gnd));
+        I(nc22_2, gnd)     <+ c22_seg * ddt(V(nc22_2, gnd));
+        I(nc22_3, gnd)     <+ c22_seg * ddt(V(nc22_3, gnd));
+        I(nc22_4, gnd)     <+ c22_seg * ddt(V(nc22_4, gnd));
+        I(nc22_5, gnd)     <+ c22_seg * ddt(V(nc22_5, gnd));
+        I(nc22_6, gnd)     <+ c22_seg * ddt(V(nc22_6, gnd));
+        I(nc22_7, gnd)     <+ c22_seg * ddt(V(nc22_7, gnd));
+        I(nc22_8, gnd)     <+ c22_seg * ddt(V(nc22_8, gnd));
+        I(nc22_9, gnd)     <+ c22_seg * ddt(V(nc22_9, gnd));
+        I(nc22_10, gnd)    <+ c22_seg * ddt(V(nc22_10, gnd));
+        I(nc22_11, gnd)    <+ c22_seg * ddt(V(nc22_11, gnd));
+        I(nc22_12, gnd)    <+ c22_seg * ddt(V(nc22_12, gnd));
+        I(nc22_13, gnd)    <+ c22_seg * ddt(V(nc22_13, gnd));
+        I(nc22_14, gnd)    <+ c22_seg * ddt(V(nc22_14, gnd));
+        I(nc22_15, gnd)    <+ c22_seg * ddt(V(nc22_15, gnd));
+        I(nc22_16, gnd)    <+ c22_seg * ddt(V(nc22_16, gnd));
+        I(nc22_17, gnd)    <+ c22_seg * ddt(V(nc22_17, gnd));
+        I(nc22_18, gnd)    <+ c22_seg * ddt(V(nc22_18, gnd));
+        I(nc22_19, gnd)    <+ c22_seg * ddt(V(nc22_19, gnd));
+        I(nc22_20, gnd)    <+ c22_seg / 2.0 * ddt(V(nc22_20, gnd));
+
+        // Shunt capacitances (Line 3)
+        I(nc33_0, gnd)     <+ c33_seg / 2.0 * ddt(V(nc33_0, gnd));
+        I(nc33_1, gnd)     <+ c33_seg * ddt(V(nc33_1, gnd));
+        I(nc33_2, gnd)     <+ c33_seg * ddt(V(nc33_2, gnd));
+        I(nc33_3, gnd)     <+ c33_seg * ddt(V(nc33_3, gnd));
+        I(nc33_4, gnd)     <+ c33_seg * ddt(V(nc33_4, gnd));
+        I(nc33_5, gnd)     <+ c33_seg * ddt(V(nc33_5, gnd));
+        I(nc33_6, gnd)     <+ c33_seg * ddt(V(nc33_6, gnd));
+        I(nc33_7, gnd)     <+ c33_seg * ddt(V(nc33_7, gnd));
+        I(nc33_8, gnd)     <+ c33_seg * ddt(V(nc33_8, gnd));
+        I(nc33_9, gnd)     <+ c33_seg * ddt(V(nc33_9, gnd));
+        I(nc33_10, gnd)    <+ c33_seg * ddt(V(nc33_10, gnd));
+        I(nc33_11, gnd)    <+ c33_seg * ddt(V(nc33_11, gnd));
+        I(nc33_12, gnd)    <+ c33_seg * ddt(V(nc33_12, gnd));
+        I(nc33_13, gnd)    <+ c33_seg * ddt(V(nc33_13, gnd));
+        I(nc33_14, gnd)    <+ c33_seg * ddt(V(nc33_14, gnd));
+        I(nc33_15, gnd)    <+ c33_seg * ddt(V(nc33_15, gnd));
+        I(nc33_16, gnd)    <+ c33_seg * ddt(V(nc33_16, gnd));
+        I(nc33_17, gnd)    <+ c33_seg * ddt(V(nc33_17, gnd));
+        I(nc33_18, gnd)    <+ c33_seg * ddt(V(nc33_18, gnd));
+        I(nc33_19, gnd)    <+ c33_seg * ddt(V(nc33_19, gnd));
+        I(nc33_20, gnd)    <+ c33_seg / 2.0 * ddt(V(nc33_20, gnd));
+
+        // Shunt capacitances (Line 4)
+        I(nc44_0, gnd)     <+ c44_seg / 2.0 * ddt(V(nc44_0, gnd));
+        I(nc44_1, gnd)     <+ c44_seg * ddt(V(nc44_1, gnd));
+        I(nc44_2, gnd)     <+ c44_seg * ddt(V(nc44_2, gnd));
+        I(nc44_3, gnd)     <+ c44_seg * ddt(V(nc44_3, gnd));
+        I(nc44_4, gnd)     <+ c44_seg * ddt(V(nc44_4, gnd));
+        I(nc44_5, gnd)     <+ c44_seg * ddt(V(nc44_5, gnd));
+        I(nc44_6, gnd)     <+ c44_seg * ddt(V(nc44_6, gnd));
+        I(nc44_7, gnd)     <+ c44_seg * ddt(V(nc44_7, gnd));
+        I(nc44_8, gnd)     <+ c44_seg * ddt(V(nc44_8, gnd));
+        I(nc44_9, gnd)     <+ c44_seg * ddt(V(nc44_9, gnd));
+        I(nc44_10, gnd)    <+ c44_seg * ddt(V(nc44_10, gnd));
+        I(nc44_11, gnd)    <+ c44_seg * ddt(V(nc44_11, gnd));
+        I(nc44_12, gnd)    <+ c44_seg * ddt(V(nc44_12, gnd));
+        I(nc44_13, gnd)    <+ c44_seg * ddt(V(nc44_13, gnd));
+        I(nc44_14, gnd)    <+ c44_seg * ddt(V(nc44_14, gnd));
+        I(nc44_15, gnd)    <+ c44_seg * ddt(V(nc44_15, gnd));
+        I(nc44_16, gnd)    <+ c44_seg * ddt(V(nc44_16, gnd));
+        I(nc44_17, gnd)    <+ c44_seg * ddt(V(nc44_17, gnd));
+        I(nc44_18, gnd)    <+ c44_seg * ddt(V(nc44_18, gnd));
+        I(nc44_19, gnd)    <+ c44_seg * ddt(V(nc44_19, gnd));
+        I(nc44_20, gnd)    <+ c44_seg / 2.0 * ddt(V(nc44_20, gnd));
+
+        // Shunt capacitances (Line 5)
+        I(nc55_0, gnd)     <+ c55_seg / 2.0 * ddt(V(nc55_0, gnd));
+        I(nc55_1, gnd)     <+ c55_seg * ddt(V(nc55_1, gnd));
+        I(nc55_2, gnd)     <+ c55_seg * ddt(V(nc55_2, gnd));
+        I(nc55_3, gnd)     <+ c55_seg * ddt(V(nc55_3, gnd));
+        I(nc55_4, gnd)     <+ c55_seg * ddt(V(nc55_4, gnd));
+        I(nc55_5, gnd)     <+ c55_seg * ddt(V(nc55_5, gnd));
+        I(nc55_6, gnd)     <+ c55_seg * ddt(V(nc55_6, gnd));
+        I(nc55_7, gnd)     <+ c55_seg * ddt(V(nc55_7, gnd));
+        I(nc55_8, gnd)     <+ c55_seg * ddt(V(nc55_8, gnd));
+        I(nc55_9, gnd)     <+ c55_seg * ddt(V(nc55_9, gnd));
+        I(nc55_10, gnd)    <+ c55_seg * ddt(V(nc55_10, gnd));
+        I(nc55_11, gnd)    <+ c55_seg * ddt(V(nc55_11, gnd));
+        I(nc55_12, gnd)    <+ c55_seg * ddt(V(nc55_12, gnd));
+        I(nc55_13, gnd)    <+ c55_seg * ddt(V(nc55_13, gnd));
+        I(nc55_14, gnd)    <+ c55_seg * ddt(V(nc55_14, gnd));
+        I(nc55_15, gnd)    <+ c55_seg * ddt(V(nc55_15, gnd));
+        I(nc55_16, gnd)    <+ c55_seg * ddt(V(nc55_16, gnd));
+        I(nc55_17, gnd)    <+ c55_seg * ddt(V(nc55_17, gnd));
+        I(nc55_18, gnd)    <+ c55_seg * ddt(V(nc55_18, gnd));
+        I(nc55_19, gnd)    <+ c55_seg * ddt(V(nc55_19, gnd));
+        I(nc55_20, gnd)    <+ c55_seg / 2.0 * ddt(V(nc55_20, gnd));
+
+        // Coupling capacitances (Line 1 and 2)
+        I(nc12_0, n2_0)    <+ c12_seg / 2.0 * ddt(V(nc12_0, n2_0));
+        I(nc12_1, n2_1)    <+ c12_seg * ddt(V(nc12_1, n2_1));
+        I(nc12_2, n2_2)    <+ c12_seg * ddt(V(nc12_2, n2_2));
+        I(nc12_3, n2_3)    <+ c12_seg * ddt(V(nc12_3, n2_3));
+        I(nc12_4, n2_4)    <+ c12_seg * ddt(V(nc12_4, n2_4));
+        I(nc12_5, n2_5)    <+ c12_seg * ddt(V(nc12_5, n2_5));
+        I(nc12_6, n2_6)    <+ c12_seg * ddt(V(nc12_6, n2_6));
+        I(nc12_7, n2_7)    <+ c12_seg * ddt(V(nc12_7, n2_7));
+        I(nc12_8, n2_8)    <+ c12_seg * ddt(V(nc12_8, n2_8));
+        I(nc12_9, n2_9)    <+ c12_seg * ddt(V(nc12_9, n2_9));
+        I(nc12_10, n2_10)  <+ c12_seg * ddt(V(nc12_10, n2_10));
+        I(nc12_11, n2_11)  <+ c12_seg * ddt(V(nc12_11, n2_11));
+        I(nc12_12, n2_12)  <+ c12_seg * ddt(V(nc12_12, n2_12));
+        I(nc12_13, n2_13)  <+ c12_seg * ddt(V(nc12_13, n2_13));
+        I(nc12_14, n2_14)  <+ c12_seg * ddt(V(nc12_14, n2_14));
+        I(nc12_15, n2_15)  <+ c12_seg * ddt(V(nc12_15, n2_15));
+        I(nc12_16, n2_16)  <+ c12_seg * ddt(V(nc12_16, n2_16));
+        I(nc12_17, n2_17)  <+ c12_seg * ddt(V(nc12_17, n2_17));
+        I(nc12_18, n2_18)  <+ c12_seg * ddt(V(nc12_18, n2_18));
+        I(nc12_19, n2_19)  <+ c12_seg * ddt(V(nc12_19, n2_19));
+        I(nc12_20, n2_20)  <+ c12_seg / 2.0 * ddt(V(nc12_20, n2_20));
+
+        // Coupling capacitances (Line 1 and 3)
+        I(nc13_0, n3_0)    <+ c13_seg / 2.0 * ddt(V(nc13_0, n3_0));
+        I(nc13_1, n3_1)    <+ c13_seg * ddt(V(nc13_1, n3_1));
+        I(nc13_2, n3_2)    <+ c13_seg * ddt(V(nc13_2, n3_2));
+        I(nc13_3, n3_3)    <+ c13_seg * ddt(V(nc13_3, n3_3));
+        I(nc13_4, n3_4)    <+ c13_seg * ddt(V(nc13_4, n3_4));
+        I(nc13_5, n3_5)    <+ c13_seg * ddt(V(nc13_5, n3_5));
+        I(nc13_6, n3_6)    <+ c13_seg * ddt(V(nc13_6, n3_6));
+        I(nc13_7, n3_7)    <+ c13_seg * ddt(V(nc13_7, n3_7));
+        I(nc13_8, n3_8)    <+ c13_seg * ddt(V(nc13_8, n3_8));
+        I(nc13_9, n3_9)    <+ c13_seg * ddt(V(nc13_9, n3_9));
+        I(nc13_10, n3_10)  <+ c13_seg * ddt(V(nc13_10, n3_10));
+        I(nc13_11, n3_11)  <+ c13_seg * ddt(V(nc13_11, n3_11));
+        I(nc13_12, n3_12)  <+ c13_seg * ddt(V(nc13_12, n3_12));
+        I(nc13_13, n3_13)  <+ c13_seg * ddt(V(nc13_13, n3_13));
+        I(nc13_14, n3_14)  <+ c13_seg * ddt(V(nc13_14, n3_14));
+        I(nc13_15, n3_15)  <+ c13_seg * ddt(V(nc13_15, n3_15));
+        I(nc13_16, n3_16)  <+ c13_seg * ddt(V(nc13_16, n3_16));
+        I(nc13_17, n3_17)  <+ c13_seg * ddt(V(nc13_17, n3_17));
+        I(nc13_18, n3_18)  <+ c13_seg * ddt(V(nc13_18, n3_18));
+        I(nc13_19, n3_19)  <+ c13_seg * ddt(V(nc13_19, n3_19));
+        I(nc13_20, n3_20)  <+ c13_seg / 2.0 * ddt(V(nc13_20, n3_20));
+
+        // Coupling capacitances (Line 1 and 4)
+        I(nc14_0, n4_0)    <+ c14_seg / 2.0 * ddt(V(nc14_0, n4_0));
+        I(nc14_1, n4_1)    <+ c14_seg * ddt(V(nc14_1, n4_1));
+        I(nc14_2, n4_2)    <+ c14_seg * ddt(V(nc14_2, n4_2));
+        I(nc14_3, n4_3)    <+ c14_seg * ddt(V(nc14_3, n4_3));
+        I(nc14_4, n4_4)    <+ c14_seg * ddt(V(nc14_4, n4_4));
+        I(nc14_5, n4_5)    <+ c14_seg * ddt(V(nc14_5, n4_5));
+        I(nc14_6, n4_6)    <+ c14_seg * ddt(V(nc14_6, n4_6));
+        I(nc14_7, n4_7)    <+ c14_seg * ddt(V(nc14_7, n4_7));
+        I(nc14_8, n4_8)    <+ c14_seg * ddt(V(nc14_8, n4_8));
+        I(nc14_9, n4_9)    <+ c14_seg * ddt(V(nc14_9, n4_9));
+        I(nc14_10, n4_10)  <+ c14_seg * ddt(V(nc14_10, n4_10));
+        I(nc14_11, n4_11)  <+ c14_seg * ddt(V(nc14_11, n4_11));
+        I(nc14_12, n4_12)  <+ c14_seg * ddt(V(nc14_12, n4_12));
+        I(nc14_13, n4_13)  <+ c14_seg * ddt(V(nc14_13, n4_13));
+        I(nc14_14, n4_14)  <+ c14_seg * ddt(V(nc14_14, n4_14));
+        I(nc14_15, n4_15)  <+ c14_seg * ddt(V(nc14_15, n4_15));
+        I(nc14_16, n4_16)  <+ c14_seg * ddt(V(nc14_16, n4_16));
+        I(nc14_17, n4_17)  <+ c14_seg * ddt(V(nc14_17, n4_17));
+        I(nc14_18, n4_18)  <+ c14_seg * ddt(V(nc14_18, n4_18));
+        I(nc14_19, n4_19)  <+ c14_seg * ddt(V(nc14_19, n4_19));
+        I(nc14_20, n4_20)  <+ c14_seg / 2.0 * ddt(V(nc14_20, n4_20));
+
+        // Coupling capacitances (Line 1 and 5)
+        I(nc15_0, n5_0)    <+ c15_seg / 2.0 * ddt(V(nc15_0, n5_0));
+        I(nc15_1, n5_1)    <+ c15_seg * ddt(V(nc15_1, n5_1));
+        I(nc15_2, n5_2)    <+ c15_seg * ddt(V(nc15_2, n5_2));
+        I(nc15_3, n5_3)    <+ c15_seg * ddt(V(nc15_3, n5_3));
+        I(nc15_4, n5_4)    <+ c15_seg * ddt(V(nc15_4, n5_4));
+        I(nc15_5, n5_5)    <+ c15_seg * ddt(V(nc15_5, n5_5));
+        I(nc15_6, n5_6)    <+ c15_seg * ddt(V(nc15_6, n5_6));
+        I(nc15_7, n5_7)    <+ c15_seg * ddt(V(nc15_7, n5_7));
+        I(nc15_8, n5_8)    <+ c15_seg * ddt(V(nc15_8, n5_8));
+        I(nc15_9, n5_9)    <+ c15_seg * ddt(V(nc15_9, n5_9));
+        I(nc15_10, n5_10)  <+ c15_seg * ddt(V(nc15_10, n5_10));
+        I(nc15_11, n5_11)  <+ c15_seg * ddt(V(nc15_11, n5_11));
+        I(nc15_12, n5_12)  <+ c15_seg * ddt(V(nc15_12, n5_12));
+        I(nc15_13, n5_13)  <+ c15_seg * ddt(V(nc15_13, n5_13));
+        I(nc15_14, n5_14)  <+ c15_seg * ddt(V(nc15_14, n5_14));
+        I(nc15_15, n5_15)  <+ c15_seg * ddt(V(nc15_15, n5_15));
+        I(nc15_16, n5_16)  <+ c15_seg * ddt(V(nc15_16, n5_16));
+        I(nc15_17, n5_17)  <+ c15_seg * ddt(V(nc15_17, n5_17));
+        I(nc15_18, n5_18)  <+ c15_seg * ddt(V(nc15_18, n5_18));
+        I(nc15_19, n5_19)  <+ c15_seg * ddt(V(nc15_19, n5_19));
+        I(nc15_20, n5_20)  <+ c15_seg / 2.0 * ddt(V(nc15_20, n5_20));
+
+        // Coupling capacitances (Line 2 and 3)
+        I(nc23_0, n3_0)    <+ c23_seg / 2.0 * ddt(V(nc23_0, n3_0));
+        I(nc23_1, n3_1)    <+ c23_seg * ddt(V(nc23_1, n3_1));
+        I(nc23_2, n3_2)    <+ c23_seg * ddt(V(nc23_2, n3_2));
+        I(nc23_3, n3_3)    <+ c23_seg * ddt(V(nc23_3, n3_3));
+        I(nc23_4, n3_4)    <+ c23_seg * ddt(V(nc23_4, n3_4));
+        I(nc23_5, n3_5)    <+ c23_seg * ddt(V(nc23_5, n3_5));
+        I(nc23_6, n3_6)    <+ c23_seg * ddt(V(nc23_6, n3_6));
+        I(nc23_7, n3_7)    <+ c23_seg * ddt(V(nc23_7, n3_7));
+        I(nc23_8, n3_8)    <+ c23_seg * ddt(V(nc23_8, n3_8));
+        I(nc23_9, n3_9)    <+ c23_seg * ddt(V(nc23_9, n3_9));
+        I(nc23_10, n3_10)  <+ c23_seg * ddt(V(nc23_10, n3_10));
+        I(nc23_11, n3_11)  <+ c23_seg * ddt(V(nc23_11, n3_11));
+        I(nc23_12, n3_12)  <+ c23_seg * ddt(V(nc23_12, n3_12));
+        I(nc23_13, n3_13)  <+ c23_seg * ddt(V(nc23_13, n3_13));
+        I(nc23_14, n3_14)  <+ c23_seg * ddt(V(nc23_14, n3_14));
+        I(nc23_15, n3_15)  <+ c23_seg * ddt(V(nc23_15, n3_15));
+        I(nc23_16, n3_16)  <+ c23_seg * ddt(V(nc23_16, n3_16));
+        I(nc23_17, n3_17)  <+ c23_seg * ddt(V(nc23_17, n3_17));
+        I(nc23_18, n3_18)  <+ c23_seg * ddt(V(nc23_18, n3_18));
+        I(nc23_19, n3_19)  <+ c23_seg * ddt(V(nc23_19, n3_19));
+        I(nc23_20, n3_20)  <+ c23_seg / 2.0 * ddt(V(nc23_20, n3_20));
+
+        // Coupling capacitances (Line 2 and 4)
+        I(nc24_0, n4_0)    <+ c24_seg / 2.0 * ddt(V(nc24_0, n4_0));
+        I(nc24_1, n4_1)    <+ c24_seg * ddt(V(nc24_1, n4_1));
+        I(nc24_2, n4_2)    <+ c24_seg * ddt(V(nc24_2, n4_2));
+        I(nc24_3, n4_3)    <+ c24_seg * ddt(V(nc24_3, n4_3));
+        I(nc24_4, n4_4)    <+ c24_seg * ddt(V(nc24_4, n4_4));
+        I(nc24_5, n4_5)    <+ c24_seg * ddt(V(nc24_5, n4_5));
+        I(nc24_6, n4_6)    <+ c24_seg * ddt(V(nc24_6, n4_6));
+        I(nc24_7, n4_7)    <+ c24_seg * ddt(V(nc24_7, n4_7));
+        I(nc24_8, n4_8)    <+ c24_seg * ddt(V(nc24_8, n4_8));
+        I(nc24_9, n4_9)    <+ c24_seg * ddt(V(nc24_9, n4_9));
+        I(nc24_10, n4_10)  <+ c24_seg * ddt(V(nc24_10, n4_10));
+        I(nc24_11, n4_11)  <+ c24_seg * ddt(V(nc24_11, n4_11));
+        I(nc24_12, n4_12)  <+ c24_seg * ddt(V(nc24_12, n4_12));
+        I(nc24_13, n4_13)  <+ c24_seg * ddt(V(nc24_13, n4_13));
+        I(nc24_14, n4_14)  <+ c24_seg * ddt(V(nc24_14, n4_14));
+        I(nc24_15, n4_15)  <+ c24_seg * ddt(V(nc24_15, n4_15));
+        I(nc24_16, n4_16)  <+ c24_seg * ddt(V(nc24_16, n4_16));
+        I(nc24_17, n4_17)  <+ c24_seg * ddt(V(nc24_17, n4_17));
+        I(nc24_18, n4_18)  <+ c24_seg * ddt(V(nc24_18, n4_18));
+        I(nc24_19, n4_19)  <+ c24_seg * ddt(V(nc24_19, n4_19));
+        I(nc24_20, n4_20)  <+ c24_seg / 2.0 * ddt(V(nc24_20, n4_20));
+
+        // Coupling capacitances (Line 2 and 5)
+        I(nc25_0, n5_0)    <+ c25_seg / 2.0 * ddt(V(nc25_0, n5_0));
+        I(nc25_1, n5_1)    <+ c25_seg * ddt(V(nc25_1, n5_1));
+        I(nc25_2, n5_2)    <+ c25_seg * ddt(V(nc25_2, n5_2));
+        I(nc25_3, n5_3)    <+ c25_seg * ddt(V(nc25_3, n5_3));
+        I(nc25_4, n5_4)    <+ c25_seg * ddt(V(nc25_4, n5_4));
+        I(nc25_5, n5_5)    <+ c25_seg * ddt(V(nc25_5, n5_5));
+        I(nc25_6, n5_6)    <+ c25_seg * ddt(V(nc25_6, n5_6));
+        I(nc25_7, n5_7)    <+ c25_seg * ddt(V(nc25_7, n5_7));
+        I(nc25_8, n5_8)    <+ c25_seg * ddt(V(nc25_8, n5_8));
+        I(nc25_9, n5_9)    <+ c25_seg * ddt(V(nc25_9, n5_9));
+        I(nc25_10, n5_10)  <+ c25_seg * ddt(V(nc25_10, n5_10));
+        I(nc25_11, n5_11)  <+ c25_seg * ddt(V(nc25_11, n5_11));
+        I(nc25_12, n5_12)  <+ c25_seg * ddt(V(nc25_12, n5_12));
+        I(nc25_13, n5_13)  <+ c25_seg * ddt(V(nc25_13, n5_13));
+        I(nc25_14, n5_14)  <+ c25_seg * ddt(V(nc25_14, n5_14));
+        I(nc25_15, n5_15)  <+ c25_seg * ddt(V(nc25_15, n5_15));
+        I(nc25_16, n5_16)  <+ c25_seg * ddt(V(nc25_16, n5_16));
+        I(nc25_17, n5_17)  <+ c25_seg * ddt(V(nc25_17, n5_17));
+        I(nc25_18, n5_18)  <+ c25_seg * ddt(V(nc25_18, n5_18));
+        I(nc25_19, n5_19)  <+ c25_seg * ddt(V(nc25_19, n5_19));
+        I(nc25_20, n5_20)  <+ c25_seg / 2.0 * ddt(V(nc25_20, n5_20));
+
+        // Coupling capacitances (Line 3 and 4)
+        I(nc34_0, n4_0)    <+ c34_seg / 2.0 * ddt(V(nc34_0, n4_0));
+        I(nc34_1, n4_1)    <+ c34_seg * ddt(V(nc34_1, n4_1));
+        I(nc34_2, n4_2)    <+ c34_seg * ddt(V(nc34_2, n4_2));
+        I(nc34_3, n4_3)    <+ c34_seg * ddt(V(nc34_3, n4_3));
+        I(nc34_4, n4_4)    <+ c34_seg * ddt(V(nc34_4, n4_4));
+        I(nc34_5, n4_5)    <+ c34_seg * ddt(V(nc34_5, n4_5));
+        I(nc34_6, n4_6)    <+ c34_seg * ddt(V(nc34_6, n4_6));
+        I(nc34_7, n4_7)    <+ c34_seg * ddt(V(nc34_7, n4_7));
+        I(nc34_8, n4_8)    <+ c34_seg * ddt(V(nc34_8, n4_8));
+        I(nc34_9, n4_9)    <+ c34_seg * ddt(V(nc34_9, n4_9));
+        I(nc34_10, n4_10)  <+ c34_seg * ddt(V(nc34_10, n4_10));
+        I(nc34_11, n4_11)  <+ c34_seg * ddt(V(nc34_11, n4_11));
+        I(nc34_12, n4_12)  <+ c34_seg * ddt(V(nc34_12, n4_12));
+        I(nc34_13, n4_13)  <+ c34_seg * ddt(V(nc34_13, n4_13));
+        I(nc34_14, n4_14)  <+ c34_seg * ddt(V(nc34_14, n4_14));
+        I(nc34_15, n4_15)  <+ c34_seg * ddt(V(nc34_15, n4_15));
+        I(nc34_16, n4_16)  <+ c34_seg * ddt(V(nc34_16, n4_16));
+        I(nc34_17, n4_17)  <+ c34_seg * ddt(V(nc34_17, n4_17));
+        I(nc34_18, n4_18)  <+ c34_seg * ddt(V(nc34_18, n4_18));
+        I(nc34_19, n4_19)  <+ c34_seg * ddt(V(nc34_19, n4_19));
+        I(nc34_20, n4_20)  <+ c34_seg / 2.0 * ddt(V(nc34_20, n4_20));
+
+        // Coupling capacitances (Line 3 and 5)
+        I(nc35_0, n5_0)    <+ c35_seg / 2.0 * ddt(V(nc35_0, n5_0));
+        I(nc35_1, n5_1)    <+ c35_seg * ddt(V(nc35_1, n5_1));
+        I(nc35_2, n5_2)    <+ c35_seg * ddt(V(nc35_2, n5_2));
+        I(nc35_3, n5_3)    <+ c35_seg * ddt(V(nc35_3, n5_3));
+        I(nc35_4, n5_4)    <+ c35_seg * ddt(V(nc35_4, n5_4));
+        I(nc35_5, n5_5)    <+ c35_seg * ddt(V(nc35_5, n5_5));
+        I(nc35_6, n5_6)    <+ c35_seg * ddt(V(nc35_6, n5_6));
+        I(nc35_7, n5_7)    <+ c35_seg * ddt(V(nc35_7, n5_7));
+        I(nc35_8, n5_8)    <+ c35_seg * ddt(V(nc35_8, n5_8));
+        I(nc35_9, n5_9)    <+ c35_seg * ddt(V(nc35_9, n5_9));
+        I(nc35_10, n5_10)  <+ c35_seg * ddt(V(nc35_10, n5_10));
+        I(nc35_11, n5_11)  <+ c35_seg * ddt(V(nc35_11, n5_11));
+        I(nc35_12, n5_12)  <+ c35_seg * ddt(V(nc35_12, n5_12));
+        I(nc35_13, n5_13)  <+ c35_seg * ddt(V(nc35_13, n5_13));
+        I(nc35_14, n5_14)  <+ c35_seg * ddt(V(nc35_14, n5_14));
+        I(nc35_15, n5_15)  <+ c35_seg * ddt(V(nc35_15, n5_15));
+        I(nc35_16, n5_16)  <+ c35_seg * ddt(V(nc35_16, n5_16));
+        I(nc35_17, n5_17)  <+ c35_seg * ddt(V(nc35_17, n5_17));
+        I(nc35_18, n5_18)  <+ c35_seg * ddt(V(nc35_18, n5_18));
+        I(nc35_19, n5_19)  <+ c35_seg * ddt(V(nc35_19, n5_19));
+        I(nc35_20, n5_20)  <+ c35_seg / 2.0 * ddt(V(nc35_20, n5_20));
+
+        // Coupling capacitances (Line 4 and 5)
+        I(nc45_0, n5_0)    <+ c45_seg / 2.0 * ddt(V(nc45_0, n5_0));
+        I(nc45_1, n5_1)    <+ c45_seg * ddt(V(nc45_1, n5_1));
+        I(nc45_2, n5_2)    <+ c45_seg * ddt(V(nc45_2, n5_2));
+        I(nc45_3, n5_3)    <+ c45_seg * ddt(V(nc45_3, n5_3));
+        I(nc45_4, n5_4)    <+ c45_seg * ddt(V(nc45_4, n5_4));
+        I(nc45_5, n5_5)    <+ c45_seg * ddt(V(nc45_5, n5_5));
+        I(nc45_6, n5_6)    <+ c45_seg * ddt(V(nc45_6, n5_6));
+        I(nc45_7, n5_7)    <+ c45_seg * ddt(V(nc45_7, n5_7));
+        I(nc45_8, n5_8)    <+ c45_seg * ddt(V(nc45_8, n5_8));
+        I(nc45_9, n5_9)    <+ c45_seg * ddt(V(nc45_9, n5_9));
+        I(nc45_10, n5_10)  <+ c45_seg * ddt(V(nc45_10, n5_10));
+        I(nc45_11, n5_11)  <+ c45_seg * ddt(V(nc45_11, n5_11));
+        I(nc45_12, n5_12)  <+ c45_seg * ddt(V(nc45_12, n5_12));
+        I(nc45_13, n5_13)  <+ c45_seg * ddt(V(nc45_13, n5_13));
+        I(nc45_14, n5_14)  <+ c45_seg * ddt(V(nc45_14, n5_14));
+        I(nc45_15, n5_15)  <+ c45_seg * ddt(V(nc45_15, n5_15));
+        I(nc45_16, n5_16)  <+ c45_seg * ddt(V(nc45_16, n5_16));
+        I(nc45_17, n5_17)  <+ c45_seg * ddt(V(nc45_17, n5_17));
+        I(nc45_18, n5_18)  <+ c45_seg * ddt(V(nc45_18, n5_18));
+        I(nc45_19, n5_19)  <+ c45_seg * ddt(V(nc45_19, n5_19));
+        I(nc45_20, n5_20)  <+ c45_seg / 2.0 * ddt(V(nc45_20, n5_20));
+
+        // Equivalent series resistances of shunt capacitances (Line 1)
+        V(n1_0, nc11_0)    <+ 2.0 * r11_seg * I(n1_0, nc11_0);
+        V(n1_1, nc11_1)    <+ r11_seg * I(n1_1, nc11_1);
+        V(n1_2, nc11_2)    <+ r11_seg * I(n1_2, nc11_2);
+        V(n1_3, nc11_3)    <+ r11_seg * I(n1_3, nc11_3);
+        V(n1_4, nc11_4)    <+ r11_seg * I(n1_4, nc11_4);
+        V(n1_5, nc11_5)    <+ r11_seg * I(n1_5, nc11_5);
+        V(n1_6, nc11_6)    <+ r11_seg * I(n1_6, nc11_6);
+        V(n1_7, nc11_7)    <+ r11_seg * I(n1_7, nc11_7);
+        V(n1_8, nc11_8)    <+ r11_seg * I(n1_8, nc11_8);
+        V(n1_9, nc11_9)    <+ r11_seg * I(n1_9, nc11_9);
+        V(n1_10, nc11_10)  <+ r11_seg * I(n1_10, nc11_10);
+        V(n1_11, nc11_11)  <+ r11_seg * I(n1_11, nc11_11);
+        V(n1_12, nc11_12)  <+ r11_seg * I(n1_12, nc11_12);
+        V(n1_13, nc11_13)  <+ r11_seg * I(n1_13, nc11_13);
+        V(n1_14, nc11_14)  <+ r11_seg * I(n1_14, nc11_14);
+        V(n1_15, nc11_15)  <+ r11_seg * I(n1_15, nc11_15);
+        V(n1_16, nc11_16)  <+ r11_seg * I(n1_16, nc11_16);
+        V(n1_17, nc11_17)  <+ r11_seg * I(n1_17, nc11_17);
+        V(n1_18, nc11_18)  <+ r11_seg * I(n1_18, nc11_18);
+        V(n1_19, nc11_19)  <+ r11_seg * I(n1_19, nc11_19);
+        V(n1_20, nc11_20)  <+ 2.0 * r11_seg * I(n1_20, nc11_20);
+
+        // Equivalent series resistances of shunt capacitances (Line 2)
+        V(n2_0, nc22_0)    <+ 2.0 * r22_seg * I(n2_0, nc22_0);
+        V(n2_1, nc22_1)    <+ r22_seg * I(n2_1, nc22_1);
+        V(n2_2, nc22_2)    <+ r22_seg * I(n2_2, nc22_2);
+        V(n2_3, nc22_3)    <+ r22_seg * I(n2_3, nc22_3);
+        V(n2_4, nc22_4)    <+ r22_seg * I(n2_4, nc22_4);
+        V(n2_5, nc22_5)    <+ r22_seg * I(n2_5, nc22_5);
+        V(n2_6, nc22_6)    <+ r22_seg * I(n2_6, nc22_6);
+        V(n2_7, nc22_7)    <+ r22_seg * I(n2_7, nc22_7);
+        V(n2_8, nc22_8)    <+ r22_seg * I(n2_8, nc22_8);
+        V(n2_9, nc22_9)    <+ r22_seg * I(n2_9, nc22_9);
+        V(n2_10, nc22_10)  <+ r22_seg * I(n2_10, nc22_10);
+        V(n2_11, nc22_11)  <+ r22_seg * I(n2_11, nc22_11);
+        V(n2_12, nc22_12)  <+ r22_seg * I(n2_12, nc22_12);
+        V(n2_13, nc22_13)  <+ r22_seg * I(n2_13, nc22_13);
+        V(n2_14, nc22_14)  <+ r22_seg * I(n2_14, nc22_14);
+        V(n2_15, nc22_15)  <+ r22_seg * I(n2_15, nc22_15);
+        V(n2_16, nc22_16)  <+ r22_seg * I(n2_16, nc22_16);
+        V(n2_17, nc22_17)  <+ r22_seg * I(n2_17, nc22_17);
+        V(n2_18, nc22_18)  <+ r22_seg * I(n2_18, nc22_18);
+        V(n2_19, nc22_19)  <+ r22_seg * I(n2_19, nc22_19);
+        V(n2_20, nc22_20)  <+ 2.0 * r22_seg * I(n2_20, nc22_20);
+
+        // Equivalent series resistances of shunt capacitances (Line 3)
+        V(n3_0, nc33_0)    <+ 2.0 * r33_seg * I(n3_0, nc33_0);
+        V(n3_1, nc33_1)    <+ r33_seg * I(n3_1, nc33_1);
+        V(n3_2, nc33_2)    <+ r33_seg * I(n3_2, nc33_2);
+        V(n3_3, nc33_3)    <+ r33_seg * I(n3_3, nc33_3);
+        V(n3_4, nc33_4)    <+ r33_seg * I(n3_4, nc33_4);
+        V(n3_5, nc33_5)    <+ r33_seg * I(n3_5, nc33_5);
+        V(n3_6, nc33_6)    <+ r33_seg * I(n3_6, nc33_6);
+        V(n3_7, nc33_7)    <+ r33_seg * I(n3_7, nc33_7);
+        V(n3_8, nc33_8)    <+ r33_seg * I(n3_8, nc33_8);
+        V(n3_9, nc33_9)    <+ r33_seg * I(n3_9, nc33_9);
+        V(n3_10, nc33_10)  <+ r33_seg * I(n3_10, nc33_10);
+        V(n3_11, nc33_11)  <+ r33_seg * I(n3_11, nc33_11);
+        V(n3_12, nc33_12)  <+ r33_seg * I(n3_12, nc33_12);
+        V(n3_13, nc33_13)  <+ r33_seg * I(n3_13, nc33_13);
+        V(n3_14, nc33_14)  <+ r33_seg * I(n3_14, nc33_14);
+        V(n3_15, nc33_15)  <+ r33_seg * I(n3_15, nc33_15);
+        V(n3_16, nc33_16)  <+ r33_seg * I(n3_16, nc33_16);
+        V(n3_17, nc33_17)  <+ r33_seg * I(n3_17, nc33_17);
+        V(n3_18, nc33_18)  <+ r33_seg * I(n3_18, nc33_18);
+        V(n3_19, nc33_19)  <+ r33_seg * I(n3_19, nc33_19);
+        V(n3_20, nc33_20)  <+ 2.0 * r33_seg * I(n3_20, nc33_20);
+
+        // Equivalent series resistances of shunt capacitances (Line 4)
+        V(n4_0, nc44_0)    <+ 2.0 * r44_seg * I(n4_0, nc44_0);
+        V(n4_1, nc44_1)    <+ r44_seg * I(n4_1, nc44_1);
+        V(n4_2, nc44_2)    <+ r44_seg * I(n4_2, nc44_2);
+        V(n4_3, nc44_3)    <+ r44_seg * I(n4_3, nc44_3);
+        V(n4_4, nc44_4)    <+ r44_seg * I(n4_4, nc44_4);
+        V(n4_5, nc44_5)    <+ r44_seg * I(n4_5, nc44_5);
+        V(n4_6, nc44_6)    <+ r44_seg * I(n4_6, nc44_6);
+        V(n4_7, nc44_7)    <+ r44_seg * I(n4_7, nc44_7);
+        V(n4_8, nc44_8)    <+ r44_seg * I(n4_8, nc44_8);
+        V(n4_9, nc44_9)    <+ r44_seg * I(n4_9, nc44_9);
+        V(n4_10, nc44_10)  <+ r44_seg * I(n4_10, nc44_10);
+        V(n4_11, nc44_11)  <+ r44_seg * I(n4_11, nc44_11);
+        V(n4_12, nc44_12)  <+ r44_seg * I(n4_12, nc44_12);
+        V(n4_13, nc44_13)  <+ r44_seg * I(n4_13, nc44_13);
+        V(n4_14, nc44_14)  <+ r44_seg * I(n4_14, nc44_14);
+        V(n4_15, nc44_15)  <+ r44_seg * I(n4_15, nc44_15);
+        V(n4_16, nc44_16)  <+ r44_seg * I(n4_16, nc44_16);
+        V(n4_17, nc44_17)  <+ r44_seg * I(n4_17, nc44_17);
+        V(n4_18, nc44_18)  <+ r44_seg * I(n4_18, nc44_18);
+        V(n4_19, nc44_19)  <+ r44_seg * I(n4_19, nc44_19);
+        V(n4_20, nc44_20)  <+ 2.0 * r44_seg * I(n4_20, nc44_20);
+
+        // Equivalent series resistances of shunt capacitances (Line 5)
+        V(n5_0, nc55_0)    <+ 2.0 * r55_seg * I(n5_0, nc55_0);
+        V(n5_1, nc55_1)    <+ r55_seg * I(n5_1, nc55_1);
+        V(n5_2, nc55_2)    <+ r55_seg * I(n5_2, nc55_2);
+        V(n5_3, nc55_3)    <+ r55_seg * I(n5_3, nc55_3);
+        V(n5_4, nc55_4)    <+ r55_seg * I(n5_4, nc55_4);
+        V(n5_5, nc55_5)    <+ r55_seg * I(n5_5, nc55_5);
+        V(n5_6, nc55_6)    <+ r55_seg * I(n5_6, nc55_6);
+        V(n5_7, nc55_7)    <+ r55_seg * I(n5_7, nc55_7);
+        V(n5_8, nc55_8)    <+ r55_seg * I(n5_8, nc55_8);
+        V(n5_9, nc55_9)    <+ r55_seg * I(n5_9, nc55_9);
+        V(n5_10, nc55_10)  <+ r55_seg * I(n5_10, nc55_10);
+        V(n5_11, nc55_11)  <+ r55_seg * I(n5_11, nc55_11);
+        V(n5_12, nc55_12)  <+ r55_seg * I(n5_12, nc55_12);
+        V(n5_13, nc55_13)  <+ r55_seg * I(n5_13, nc55_13);
+        V(n5_14, nc55_14)  <+ r55_seg * I(n5_14, nc55_14);
+        V(n5_15, nc55_15)  <+ r55_seg * I(n5_15, nc55_15);
+        V(n5_16, nc55_16)  <+ r55_seg * I(n5_16, nc55_16);
+        V(n5_17, nc55_17)  <+ r55_seg * I(n5_17, nc55_17);
+        V(n5_18, nc55_18)  <+ r55_seg * I(n5_18, nc55_18);
+        V(n5_19, nc55_19)  <+ r55_seg * I(n5_19, nc55_19);
+        V(n5_20, nc55_20)  <+ 2.0 * r55_seg * I(n5_20, nc55_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 2)
+        V(n1_0, nc12_0)    <+ 2.0 * r12_seg * I(n1_0, nc12_0);
+        V(n1_1, nc12_1)    <+ r12_seg * I(n1_1, nc12_1);
+        V(n1_2, nc12_2)    <+ r12_seg * I(n1_2, nc12_2);
+        V(n1_3, nc12_3)    <+ r12_seg * I(n1_3, nc12_3);
+        V(n1_4, nc12_4)    <+ r12_seg * I(n1_4, nc12_4);
+        V(n1_5, nc12_5)    <+ r12_seg * I(n1_5, nc12_5);
+        V(n1_6, nc12_6)    <+ r12_seg * I(n1_6, nc12_6);
+        V(n1_7, nc12_7)    <+ r12_seg * I(n1_7, nc12_7);
+        V(n1_8, nc12_8)    <+ r12_seg * I(n1_8, nc12_8);
+        V(n1_9, nc12_9)    <+ r12_seg * I(n1_9, nc12_9);
+        V(n1_10, nc12_10)  <+ r12_seg * I(n1_10, nc12_10);
+        V(n1_11, nc12_11)  <+ r12_seg * I(n1_11, nc12_11);
+        V(n1_12, nc12_12)  <+ r12_seg * I(n1_12, nc12_12);
+        V(n1_13, nc12_13)  <+ r12_seg * I(n1_13, nc12_13);
+        V(n1_14, nc12_14)  <+ r12_seg * I(n1_14, nc12_14);
+        V(n1_15, nc12_15)  <+ r12_seg * I(n1_15, nc12_15);
+        V(n1_16, nc12_16)  <+ r12_seg * I(n1_16, nc12_16);
+        V(n1_17, nc12_17)  <+ r12_seg * I(n1_17, nc12_17);
+        V(n1_18, nc12_18)  <+ r12_seg * I(n1_18, nc12_18);
+        V(n1_19, nc12_19)  <+ r12_seg * I(n1_19, nc12_19);
+        V(n1_20, nc12_20)  <+ 2.0 * r12_seg * I(n1_20, nc12_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 3)
+        V(n1_0, nc13_0)    <+ 2.0 * r13_seg * I(n1_0, nc13_0);
+        V(n1_1, nc13_1)    <+ r13_seg * I(n1_1, nc13_1);
+        V(n1_2, nc13_2)    <+ r13_seg * I(n1_2, nc13_2);
+        V(n1_3, nc13_3)    <+ r13_seg * I(n1_3, nc13_3);
+        V(n1_4, nc13_4)    <+ r13_seg * I(n1_4, nc13_4);
+        V(n1_5, nc13_5)    <+ r13_seg * I(n1_5, nc13_5);
+        V(n1_6, nc13_6)    <+ r13_seg * I(n1_6, nc13_6);
+        V(n1_7, nc13_7)    <+ r13_seg * I(n1_7, nc13_7);
+        V(n1_8, nc13_8)    <+ r13_seg * I(n1_8, nc13_8);
+        V(n1_9, nc13_9)    <+ r13_seg * I(n1_9, nc13_9);
+        V(n1_10, nc13_10)  <+ r13_seg * I(n1_10, nc13_10);
+        V(n1_11, nc13_11)  <+ r13_seg * I(n1_11, nc13_11);
+        V(n1_12, nc13_12)  <+ r13_seg * I(n1_12, nc13_12);
+        V(n1_13, nc13_13)  <+ r13_seg * I(n1_13, nc13_13);
+        V(n1_14, nc13_14)  <+ r13_seg * I(n1_14, nc13_14);
+        V(n1_15, nc13_15)  <+ r13_seg * I(n1_15, nc13_15);
+        V(n1_16, nc13_16)  <+ r13_seg * I(n1_16, nc13_16);
+        V(n1_17, nc13_17)  <+ r13_seg * I(n1_17, nc13_17);
+        V(n1_18, nc13_18)  <+ r13_seg * I(n1_18, nc13_18);
+        V(n1_19, nc13_19)  <+ r13_seg * I(n1_19, nc13_19);
+        V(n1_20, nc13_20)  <+ 2.0 * r13_seg * I(n1_20, nc13_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 4)
+        V(n1_0, nc14_0)    <+ 2.0 * r14_seg * I(n1_0, nc14_0);
+        V(n1_1, nc14_1)    <+ r14_seg * I(n1_1, nc14_1);
+        V(n1_2, nc14_2)    <+ r14_seg * I(n1_2, nc14_2);
+        V(n1_3, nc14_3)    <+ r14_seg * I(n1_3, nc14_3);
+        V(n1_4, nc14_4)    <+ r14_seg * I(n1_4, nc14_4);
+        V(n1_5, nc14_5)    <+ r14_seg * I(n1_5, nc14_5);
+        V(n1_6, nc14_6)    <+ r14_seg * I(n1_6, nc14_6);
+        V(n1_7, nc14_7)    <+ r14_seg * I(n1_7, nc14_7);
+        V(n1_8, nc14_8)    <+ r14_seg * I(n1_8, nc14_8);
+        V(n1_9, nc14_9)    <+ r14_seg * I(n1_9, nc14_9);
+        V(n1_10, nc14_10)  <+ r14_seg * I(n1_10, nc14_10);
+        V(n1_11, nc14_11)  <+ r14_seg * I(n1_11, nc14_11);
+        V(n1_12, nc14_12)  <+ r14_seg * I(n1_12, nc14_12);
+        V(n1_13, nc14_13)  <+ r14_seg * I(n1_13, nc14_13);
+        V(n1_14, nc14_14)  <+ r14_seg * I(n1_14, nc14_14);
+        V(n1_15, nc14_15)  <+ r14_seg * I(n1_15, nc14_15);
+        V(n1_16, nc14_16)  <+ r14_seg * I(n1_16, nc14_16);
+        V(n1_17, nc14_17)  <+ r14_seg * I(n1_17, nc14_17);
+        V(n1_18, nc14_18)  <+ r14_seg * I(n1_18, nc14_18);
+        V(n1_19, nc14_19)  <+ r14_seg * I(n1_19, nc14_19);
+        V(n1_20, nc14_20)  <+ 2.0 * r14_seg * I(n1_20, nc14_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 5)
+        V(n1_0, nc15_0)    <+ 2.0 * r15_seg * I(n1_0, nc15_0);
+        V(n1_1, nc15_1)    <+ r15_seg * I(n1_1, nc15_1);
+        V(n1_2, nc15_2)    <+ r15_seg * I(n1_2, nc15_2);
+        V(n1_3, nc15_3)    <+ r15_seg * I(n1_3, nc15_3);
+        V(n1_4, nc15_4)    <+ r15_seg * I(n1_4, nc15_4);
+        V(n1_5, nc15_5)    <+ r15_seg * I(n1_5, nc15_5);
+        V(n1_6, nc15_6)    <+ r15_seg * I(n1_6, nc15_6);
+        V(n1_7, nc15_7)    <+ r15_seg * I(n1_7, nc15_7);
+        V(n1_8, nc15_8)    <+ r15_seg * I(n1_8, nc15_8);
+        V(n1_9, nc15_9)    <+ r15_seg * I(n1_9, nc15_9);
+        V(n1_10, nc15_10)  <+ r15_seg * I(n1_10, nc15_10);
+        V(n1_11, nc15_11)  <+ r15_seg * I(n1_11, nc15_11);
+        V(n1_12, nc15_12)  <+ r15_seg * I(n1_12, nc15_12);
+        V(n1_13, nc15_13)  <+ r15_seg * I(n1_13, nc15_13);
+        V(n1_14, nc15_14)  <+ r15_seg * I(n1_14, nc15_14);
+        V(n1_15, nc15_15)  <+ r15_seg * I(n1_15, nc15_15);
+        V(n1_16, nc15_16)  <+ r15_seg * I(n1_16, nc15_16);
+        V(n1_17, nc15_17)  <+ r15_seg * I(n1_17, nc15_17);
+        V(n1_18, nc15_18)  <+ r15_seg * I(n1_18, nc15_18);
+        V(n1_19, nc15_19)  <+ r15_seg * I(n1_19, nc15_19);
+        V(n1_20, nc15_20)  <+ 2.0 * r15_seg * I(n1_20, nc15_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 3)
+        V(n2_0, nc23_0)    <+ 2.0 * r23_seg * I(n2_0, nc23_0);
+        V(n2_1, nc23_1)    <+ r23_seg * I(n2_1, nc23_1);
+        V(n2_2, nc23_2)    <+ r23_seg * I(n2_2, nc23_2);
+        V(n2_3, nc23_3)    <+ r23_seg * I(n2_3, nc23_3);
+        V(n2_4, nc23_4)    <+ r23_seg * I(n2_4, nc23_4);
+        V(n2_5, nc23_5)    <+ r23_seg * I(n2_5, nc23_5);
+        V(n2_6, nc23_6)    <+ r23_seg * I(n2_6, nc23_6);
+        V(n2_7, nc23_7)    <+ r23_seg * I(n2_7, nc23_7);
+        V(n2_8, nc23_8)    <+ r23_seg * I(n2_8, nc23_8);
+        V(n2_9, nc23_9)    <+ r23_seg * I(n2_9, nc23_9);
+        V(n2_10, nc23_10)  <+ r23_seg * I(n2_10, nc23_10);
+        V(n2_11, nc23_11)  <+ r23_seg * I(n2_11, nc23_11);
+        V(n2_12, nc23_12)  <+ r23_seg * I(n2_12, nc23_12);
+        V(n2_13, nc23_13)  <+ r23_seg * I(n2_13, nc23_13);
+        V(n2_14, nc23_14)  <+ r23_seg * I(n2_14, nc23_14);
+        V(n2_15, nc23_15)  <+ r23_seg * I(n2_15, nc23_15);
+        V(n2_16, nc23_16)  <+ r23_seg * I(n2_16, nc23_16);
+        V(n2_17, nc23_17)  <+ r23_seg * I(n2_17, nc23_17);
+        V(n2_18, nc23_18)  <+ r23_seg * I(n2_18, nc23_18);
+        V(n2_19, nc23_19)  <+ r23_seg * I(n2_19, nc23_19);
+        V(n2_20, nc23_20)  <+ 2.0 * r23_seg * I(n2_20, nc23_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 4)
+        V(n2_0, nc24_0)    <+ 2.0 * r24_seg * I(n2_0, nc24_0);
+        V(n2_1, nc24_1)    <+ r24_seg * I(n2_1, nc24_1);
+        V(n2_2, nc24_2)    <+ r24_seg * I(n2_2, nc24_2);
+        V(n2_3, nc24_3)    <+ r24_seg * I(n2_3, nc24_3);
+        V(n2_4, nc24_4)    <+ r24_seg * I(n2_4, nc24_4);
+        V(n2_5, nc24_5)    <+ r24_seg * I(n2_5, nc24_5);
+        V(n2_6, nc24_6)    <+ r24_seg * I(n2_6, nc24_6);
+        V(n2_7, nc24_7)    <+ r24_seg * I(n2_7, nc24_7);
+        V(n2_8, nc24_8)    <+ r24_seg * I(n2_8, nc24_8);
+        V(n2_9, nc24_9)    <+ r24_seg * I(n2_9, nc24_9);
+        V(n2_10, nc24_10)  <+ r24_seg * I(n2_10, nc24_10);
+        V(n2_11, nc24_11)  <+ r24_seg * I(n2_11, nc24_11);
+        V(n2_12, nc24_12)  <+ r24_seg * I(n2_12, nc24_12);
+        V(n2_13, nc24_13)  <+ r24_seg * I(n2_13, nc24_13);
+        V(n2_14, nc24_14)  <+ r24_seg * I(n2_14, nc24_14);
+        V(n2_15, nc24_15)  <+ r24_seg * I(n2_15, nc24_15);
+        V(n2_16, nc24_16)  <+ r24_seg * I(n2_16, nc24_16);
+        V(n2_17, nc24_17)  <+ r24_seg * I(n2_17, nc24_17);
+        V(n2_18, nc24_18)  <+ r24_seg * I(n2_18, nc24_18);
+        V(n2_19, nc24_19)  <+ r24_seg * I(n2_19, nc24_19);
+        V(n2_20, nc24_20)  <+ 2.0 * r24_seg * I(n2_20, nc24_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 5)
+        V(n2_0, nc25_0)    <+ 2.0 * r25_seg * I(n2_0, nc25_0);
+        V(n2_1, nc25_1)    <+ r25_seg * I(n2_1, nc25_1);
+        V(n2_2, nc25_2)    <+ r25_seg * I(n2_2, nc25_2);
+        V(n2_3, nc25_3)    <+ r25_seg * I(n2_3, nc25_3);
+        V(n2_4, nc25_4)    <+ r25_seg * I(n2_4, nc25_4);
+        V(n2_5, nc25_5)    <+ r25_seg * I(n2_5, nc25_5);
+        V(n2_6, nc25_6)    <+ r25_seg * I(n2_6, nc25_6);
+        V(n2_7, nc25_7)    <+ r25_seg * I(n2_7, nc25_7);
+        V(n2_8, nc25_8)    <+ r25_seg * I(n2_8, nc25_8);
+        V(n2_9, nc25_9)    <+ r25_seg * I(n2_9, nc25_9);
+        V(n2_10, nc25_10)  <+ r25_seg * I(n2_10, nc25_10);
+        V(n2_11, nc25_11)  <+ r25_seg * I(n2_11, nc25_11);
+        V(n2_12, nc25_12)  <+ r25_seg * I(n2_12, nc25_12);
+        V(n2_13, nc25_13)  <+ r25_seg * I(n2_13, nc25_13);
+        V(n2_14, nc25_14)  <+ r25_seg * I(n2_14, nc25_14);
+        V(n2_15, nc25_15)  <+ r25_seg * I(n2_15, nc25_15);
+        V(n2_16, nc25_16)  <+ r25_seg * I(n2_16, nc25_16);
+        V(n2_17, nc25_17)  <+ r25_seg * I(n2_17, nc25_17);
+        V(n2_18, nc25_18)  <+ r25_seg * I(n2_18, nc25_18);
+        V(n2_19, nc25_19)  <+ r25_seg * I(n2_19, nc25_19);
+        V(n2_20, nc25_20)  <+ 2.0 * r25_seg * I(n2_20, nc25_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 3 and 4)
+        V(n3_0, nc34_0)    <+ 2.0 * r34_seg * I(n3_0, nc34_0);
+        V(n3_1, nc34_1)    <+ r34_seg * I(n3_1, nc34_1);
+        V(n3_2, nc34_2)    <+ r34_seg * I(n3_2, nc34_2);
+        V(n3_3, nc34_3)    <+ r34_seg * I(n3_3, nc34_3);
+        V(n3_4, nc34_4)    <+ r34_seg * I(n3_4, nc34_4);
+        V(n3_5, nc34_5)    <+ r34_seg * I(n3_5, nc34_5);
+        V(n3_6, nc34_6)    <+ r34_seg * I(n3_6, nc34_6);
+        V(n3_7, nc34_7)    <+ r34_seg * I(n3_7, nc34_7);
+        V(n3_8, nc34_8)    <+ r34_seg * I(n3_8, nc34_8);
+        V(n3_9, nc34_9)    <+ r34_seg * I(n3_9, nc34_9);
+        V(n3_10, nc34_10)  <+ r34_seg * I(n3_10, nc34_10);
+        V(n3_11, nc34_11)  <+ r34_seg * I(n3_11, nc34_11);
+        V(n3_12, nc34_12)  <+ r34_seg * I(n3_12, nc34_12);
+        V(n3_13, nc34_13)  <+ r34_seg * I(n3_13, nc34_13);
+        V(n3_14, nc34_14)  <+ r34_seg * I(n3_14, nc34_14);
+        V(n3_15, nc34_15)  <+ r34_seg * I(n3_15, nc34_15);
+        V(n3_16, nc34_16)  <+ r34_seg * I(n3_16, nc34_16);
+        V(n3_17, nc34_17)  <+ r34_seg * I(n3_17, nc34_17);
+        V(n3_18, nc34_18)  <+ r34_seg * I(n3_18, nc34_18);
+        V(n3_19, nc34_19)  <+ r34_seg * I(n3_19, nc34_19);
+        V(n3_20, nc34_20)  <+ 2.0 * r34_seg * I(n3_20, nc34_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 3 and 5)
+        V(n3_0, nc35_0)    <+ 2.0 * r35_seg * I(n3_0, nc35_0);
+        V(n3_1, nc35_1)    <+ r35_seg * I(n3_1, nc35_1);
+        V(n3_2, nc35_2)    <+ r35_seg * I(n3_2, nc35_2);
+        V(n3_3, nc35_3)    <+ r35_seg * I(n3_3, nc35_3);
+        V(n3_4, nc35_4)    <+ r35_seg * I(n3_4, nc35_4);
+        V(n3_5, nc35_5)    <+ r35_seg * I(n3_5, nc35_5);
+        V(n3_6, nc35_6)    <+ r35_seg * I(n3_6, nc35_6);
+        V(n3_7, nc35_7)    <+ r35_seg * I(n3_7, nc35_7);
+        V(n3_8, nc35_8)    <+ r35_seg * I(n3_8, nc35_8);
+        V(n3_9, nc35_9)    <+ r35_seg * I(n3_9, nc35_9);
+        V(n3_10, nc35_10)  <+ r35_seg * I(n3_10, nc35_10);
+        V(n3_11, nc35_11)  <+ r35_seg * I(n3_11, nc35_11);
+        V(n3_12, nc35_12)  <+ r35_seg * I(n3_12, nc35_12);
+        V(n3_13, nc35_13)  <+ r35_seg * I(n3_13, nc35_13);
+        V(n3_14, nc35_14)  <+ r35_seg * I(n3_14, nc35_14);
+        V(n3_15, nc35_15)  <+ r35_seg * I(n3_15, nc35_15);
+        V(n3_16, nc35_16)  <+ r35_seg * I(n3_16, nc35_16);
+        V(n3_17, nc35_17)  <+ r35_seg * I(n3_17, nc35_17);
+        V(n3_18, nc35_18)  <+ r35_seg * I(n3_18, nc35_18);
+        V(n3_19, nc35_19)  <+ r35_seg * I(n3_19, nc35_19);
+        V(n3_20, nc35_20)  <+ 2.0 * r35_seg * I(n3_20, nc35_20);
+
+        // Equivalent series resistances of coupling capacitances (Line 4 and 5)
+        V(n4_0, nc45_0)    <+ 2.0 * r45_seg * I(n4_0, nc45_0);
+        V(n4_1, nc45_1)    <+ r45_seg * I(n4_1, nc45_1);
+        V(n4_2, nc45_2)    <+ r45_seg * I(n4_2, nc45_2);
+        V(n4_3, nc45_3)    <+ r45_seg * I(n4_3, nc45_3);
+        V(n4_4, nc45_4)    <+ r45_seg * I(n4_4, nc45_4);
+        V(n4_5, nc45_5)    <+ r45_seg * I(n4_5, nc45_5);
+        V(n4_6, nc45_6)    <+ r45_seg * I(n4_6, nc45_6);
+        V(n4_7, nc45_7)    <+ r45_seg * I(n4_7, nc45_7);
+        V(n4_8, nc45_8)    <+ r45_seg * I(n4_8, nc45_8);
+        V(n4_9, nc45_9)    <+ r45_seg * I(n4_9, nc45_9);
+        V(n4_10, nc45_10)  <+ r45_seg * I(n4_10, nc45_10);
+        V(n4_11, nc45_11)  <+ r45_seg * I(n4_11, nc45_11);
+        V(n4_12, nc45_12)  <+ r45_seg * I(n4_12, nc45_12);
+        V(n4_13, nc45_13)  <+ r45_seg * I(n4_13, nc45_13);
+        V(n4_14, nc45_14)  <+ r45_seg * I(n4_14, nc45_14);
+        V(n4_15, nc45_15)  <+ r45_seg * I(n4_15, nc45_15);
+        V(n4_16, nc45_16)  <+ r45_seg * I(n4_16, nc45_16);
+        V(n4_17, nc45_17)  <+ r45_seg * I(n4_17, nc45_17);
+        V(n4_18, nc45_18)  <+ r45_seg * I(n4_18, nc45_18);
+        V(n4_19, nc45_19)  <+ r45_seg * I(n4_19, nc45_19);
+        V(n4_20, nc45_20)  <+ 2.0 * r45_seg * I(n4_20, nc45_20);
+
+    end
+
+endmodule
