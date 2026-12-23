@@ -4,13 +4,13 @@
 import os
 import shutil
 
+
 MICROSTRIP_COMMON_HEADER ="""\
 `include "constants.h"
 `include "discipline.h"
 
 `define ATTR(txt)
 """
-
 
 
 MICROSTRIP_SINGLE_LINE_MACRO = """\
@@ -41,7 +41,6 @@ MICROSTRIP_SINGLE_LINE_MACRO = """\
         c_single = sqrt(epsilon_eff) / 299792458.0 / z0;\\
     end
 """
-
 
 
 MICROSTRIP_COUPLED_LINE_MACRO = """\
@@ -126,7 +125,6 @@ MICROSTRIP_COUPLED_LINE_MACRO = """\
 """
 
 
-
 MICROSTRIP_OPEN_MACRO = """\
 `define MICROSTRIP_OPEN_MACRO(\\
     block_name,\\
@@ -151,7 +149,6 @@ MICROSTRIP_OPEN_MACRO = """\
 """
 
 
-
 MICROSTRIP_VIA_HOLE_MACRO = """\
 `define MICROSTRIP_VIA_HOLE_MACRO(\\
     block_name,\\
@@ -167,7 +164,6 @@ MICROSTRIP_VIA_HOLE_MACRO = """\
             + 1.5 * (r - a));\\
     end
 """
-
 
 def format_text(
     text: str = '',
@@ -208,7 +204,6 @@ def format_text(
     return '\n'.join(blocks) + '\n'
 
 
-
 def generate_microstrip_line_model(
     d: int,
 ) -> str:
@@ -224,7 +219,7 @@ def generate_microstrip_line_model(
     code += '\n'
 
     # ports
-    code += format_text('inout p1, p2, gnd;', indent=1)
+    code += format_text('inout      p1, p2, gnd;', indent=1)
     code += format_text('electrical p1, p2, gnd;', indent=1)
     code += '\n'
 
@@ -329,7 +324,6 @@ def generate_microstrip_line_model(
     return code
 
 
-
 def generate_microstrip_coupled_line_model(
     n: int,
     d: int,
@@ -356,12 +350,13 @@ def generate_microstrip_coupled_line_model(
     ports = ['p' + str(i) for i in range(1, 2 * n + 1)]
     ports.append('gnd')
 
-    code += format_text(f'module microstrip_coupled_line{n}_d{d} ({", ".join(ports)});', indent=0)
+    code += format_text(f'module microstrip_coupled_line{n}_d{d} ({", ".join(ports)});',
+        indent=0, wrap_offset=35 + len(str(d)))
     code += '\n'
 
     # ports
-    code += format_text(f'inout {", ".join(ports)};', indent=1)
-    code += format_text(f'electrical {", ".join(ports)};', indent=1)
+    code += format_text(f'inout      {", ".join(ports)};', indent=1, wrap_offset=11)
+    code += format_text(f'electrical {", ".join(ports)};', indent=1, wrap_offset=11)
     code += '\n'
 
     # electrical nodes
@@ -607,7 +602,6 @@ def generate_microstrip_coupled_line_model(
     return code
 
 
-
 def generate_microstrip_open_model() -> str:
 
     code  = MICROSTRIP_COMMON_HEADER + '\n'
@@ -665,7 +659,6 @@ def generate_microstrip_open_model() -> str:
     return code
 
 
-
 def generate_microstrip_via_hole_model() -> str:
 
     code  = MICROSTRIP_COMMON_HEADER + '\n'
@@ -721,7 +714,6 @@ def generate_microstrip_via_hole_model() -> str:
     return code
 
 
-
 if __name__ == '__main__':
 
     output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'verilog-a')
@@ -766,7 +758,7 @@ if __name__ == '__main__':
         f.write(code)
 
     # Generate OSDI loading script
-    with open('microstrip_models.lib', 'w') as f:
+    with open('load_microstrip_models.spice', 'w') as f:
         f.write('* Load microstrip OSDI models\n')
         f.write('.control\n')
         for file in file_list:

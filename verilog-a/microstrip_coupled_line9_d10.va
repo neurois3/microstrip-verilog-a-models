@@ -110,11 +110,12 @@
     end
 
 module microstrip_coupled_line9_d10 (p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14,
-    p15, p16, p17, p18, gnd);
+                                     p15, p16, p17, p18, gnd);
 
-    inout p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, gnd;
+    inout      p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18,
+               gnd;
     electrical p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18,
-        gnd;
+               gnd;
 
     electrical n1_0, n1_1, n1_2, n1_3, n1_4, n1_5, n1_6, n1_7, n1_8, n1_9, n1_10, n2_0, n2_1, n2_2,
                n2_3, n2_4, n2_5, n2_6, n2_7, n2_8, n2_9, n2_10, n3_0, n3_1, n3_2, n3_3, n3_4, n3_5,
