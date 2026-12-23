@@ -14,9 +14,9 @@ The models are based on analytical and empirical equations and allow circuit sim
 | `microstrip_via_hole` | Microstrip grounding via hole |
 
 - `M`: Number of coupled lines (2–9)
-- `N`: Number of LC ladder sections (5, 10, or 20)
+- `N`: Number of LC ladder sections (1, 3, 5, 10, or 20)
 
-A total of 29 models are provided.
+A total of 47 models are provided.
 
 ## Requirements
 

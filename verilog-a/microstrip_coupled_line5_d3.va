@@ -1,0 +1,607 @@
+`include "constants.h"
+`include "discipline.h"
+
+`define ATTR(txt)
+
+`define MICROSTRIP_SINGLE_LINE_MACRO(\
+    block_name,\
+    w, h, epsilon_r,\
+    l_single, c_single\
+)\
+    begin : block_name\
+        real u, a, b, fu;\
+        real epsilon_eff;\
+        real z0;\
+        /* Quasi-static effective relative permittivity */\
+        u   = w / h;\
+        a   = 1.0\
+            + 1.0 / 49.0 * ln((pow(u, 4.0) + pow(u / 52.0, 2.0)) / (pow(u, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(u / 18.1, 3.0));\
+        b   = 0.564 * pow((epsilon_r - 0.9) / (epsilon_r + 3.0), 0.053);\
+        epsilon_eff = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / u, -a * b);\
+        /* Quasi-static characteristic impedance */\
+        fu  = 6.0 + (2.0 * `M_PI - 6.0)\
+            * exp(-pow(30.666 / u, 0.7528));\
+        z0  = 377.0 / (2.0 * `M_PI * sqrt(epsilon_eff))\
+            * ln(fu / u + sqrt(1.0 + pow(2.0 / u, 2.0)));\
+        /* Inductance and capacitance per unit length */\
+        l_single = sqrt(epsilon_eff) / 299792458.0 * z0;\
+        c_single = sqrt(epsilon_eff) / 299792458.0 / z0;\
+    end
+
+`define MICROSTRIP_COUPLED_LINE_MACRO(\
+    block_name,\
+    w, h, s, epsilon_r,\
+    l_self, c_self, l_mutual, c_mutual\
+)\
+    begin : block_name\
+        real u, g, a, b, fu;\
+        real v, ae;\
+        real ao, bo, co, do_;\
+        real q1, q2, q3, q4, q5, q6, q7, q8, q9, q10;\
+        real epsilon_eff;\
+        real epsilon_eff_e, epsilon_eff_o;\
+        real z0, z0_e, z0_o;\
+        real l0_e, l0_o, c0_e, c0_o;\
+        /* Normalized dimensions */\
+        u   = w / h;\
+        g   = s / h;\
+        /* Quasi-static effective relative permittivity of single microstrip line */\
+        a   = 1.0\
+            + 1.0 / 49.0 * ln((pow(u, 4.0) + pow(u / 52.0, 2.0)) / (pow(u, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(u / 18.1, 3.0));\
+        b   = 0.564 * pow((epsilon_r - 0.9) / (epsilon_r + 3.0), 0.053);\
+        epsilon_eff = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / u, -a * b);\
+        /* Quasi-static characteristic impedance of single microstrip line */\
+        fu  = 6.0 + (2.0 * `M_PI - 6.0)\
+            * exp(-pow(30.666 / u, 0.7528));\
+        z0  = 377.0 / (2.0 * `M_PI * sqrt(epsilon_eff))\
+            * ln(fu / u + sqrt(1.0 + pow(2.0 / u, 2.0)));\
+        /* Quasi-static effective relative permittivity of even mode */\
+        v   = u * (20.0 + pow(g, 2.0)) / (10.0 + pow(g, 2.0))\
+            + g * exp(-g);\
+        ae  = 1.0\
+            + 1.0 / 49.0 * ln((pow(v, 4.0) + pow(v / 52.0, 2.0)) / (pow(v, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(v / 18.1, 3.0));\
+        epsilon_eff_e = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / v, -ae * b);\
+        /* Quasi-static effective relative permittivity of odd mode */\
+        ao  = 0.7287 * (epsilon_eff - 0.5 * (epsilon_r + 1.0))\
+            * (1.0 - exp(-0.179 * u));\
+        bo  = 0.747 * epsilon_r / (0.15 + epsilon_r);\
+        co  = bo - (bo - 0.207) * exp(-0.414 * u);\
+        do_ = 0.593 + 0.694 * exp(-0.562 * u);\
+        epsilon_eff_o = (0.5 * (epsilon_r + 1.0) + ao - epsilon_eff)\
+            * exp(-co * pow(g, do_)) + epsilon_eff;\
+        /* Quasi-static characteristic impedance of even mode */\
+        q1  = 0.8695 * pow(u, 0.194);\
+        q2  = 1.0 + 0.7519 * g + 0.189 * pow(g, 2.31);\
+        q3  = 0.1975\
+            + pow(16.6 + pow(8.4 / g, 6.0), -0.387)\
+            + 1.0 / 241.0 * ln(pow(g, 10.0) / (1.0 + pow(g / 3.4, 10.0)));\
+        q4  = q1 / q2 * 2.0\
+            / (exp(-g) * pow(u, q3) + (2.0 - exp(-g)) * pow(u, -q3));\
+        z0_e = sqrt(epsilon_eff / epsilon_eff_e) * z0\
+            / (1.0 - z0 / 377.0 * sqrt(epsilon_eff) * q4);\
+        /* Quasi-static characteristic impedance of odd mode */\
+        q5  = 1.794 + 1.14 * ln(1.0 + 0.638 / (g + 0.517 * pow(g, 2.43)));\
+        q6  = 0.2305\
+            + 1.0 / 281.3 * ln(pow(g, 10.0) / (1.0 + pow(g / 5.8, 10.0)))\
+            + 1.0 / 5.1 * ln(1.0 + 0.598 * pow(g, 1.154));\
+        q7  = (10.0 + 190.0 * pow(g, 2.0))\
+            / (1.0 + 82.3 * pow(g, 3.0));\
+        q8  = exp(-6.5 - 0.95 * ln(g) - pow(g / 0.15, 5.0));\
+        q9  = ln(q7) * (q8 + 1.0 / 16.5);\
+        q10 = q4 - q5 / q2 * pow(u, q6 * pow(u, -q9));\
+        z0_o = sqrt(epsilon_eff / epsilon_eff_o) * z0\
+            / (1.0 - z0 / 377.0 * sqrt(epsilon_eff) * q10);\
+        /* Even- and odd-mode inductances and capacitances per unit length */\
+        l0_e = sqrt(epsilon_eff_e) / 299792458.0 * z0_e;\
+        c0_e = sqrt(epsilon_eff_e) / 299792458.0 / z0_e;\
+        l0_o = sqrt(epsilon_eff_o) / 299792458.0 * z0_o;\
+        c0_o = sqrt(epsilon_eff_o) / 299792458.0 / z0_o;\
+        /* Inductances and capacitances per unit length */\
+        l_self = (l0_e + l0_o) / 2.0;\
+        c_self = (c0_e);\
+        l_mutual = (l0_e - l0_o) / 2.0;\
+        c_mutual = (c0_o - c0_e) / 2.0;\
+    end
+
+module microstrip_coupled_line5_d3 (p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd);
+
+    inout      p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd;
+    electrical p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, gnd;
+
+    electrical n1_0, n1_1, n1_2, n1_3, n2_0, n2_1, n2_2, n2_3, n3_0, n3_1, n3_2, n3_3, n4_0, n4_1,
+               n4_2, n4_3, n5_0, n5_1, n5_2, n5_3;
+
+    electrical nc11_0, nc11_1, nc11_2, nc11_3, nc12_0, nc12_1, nc12_2, nc12_3, nc13_0, nc13_1,
+               nc13_2, nc13_3, nc14_0, nc14_1, nc14_2, nc14_3, nc15_0, nc15_1, nc15_2, nc15_3,
+               nc22_0, nc22_1, nc22_2, nc22_3, nc23_0, nc23_1, nc23_2, nc23_3, nc24_0, nc24_1,
+               nc24_2, nc24_3, nc25_0, nc25_1, nc25_2, nc25_3, nc33_0, nc33_1, nc33_2, nc33_3,
+               nc34_0, nc34_1, nc34_2, nc34_3, nc35_0, nc35_1, nc35_2, nc35_3, nc44_0, nc44_1,
+               nc44_2, nc44_3, nc45_0, nc45_1, nc45_2, nc45_3, nc55_0, nc55_1, nc55_2, nc55_3;
+
+    parameter real w            = 0.42e-03  from (0:inf) `ATTR(info="Line width" unit="m");
+    parameter real h            = 0.20e-03  from (0:inf) `ATTR(info="Substrate height" unit="m");
+    parameter real epsilon_r    = 3.34      from [1:inf) `ATTR(info="Substrate relative permittivity");
+    parameter real len          = 10.0e-03  from (0:inf) `ATTR(info="Line length" unit="m");
+    parameter real tan_d        = 0.0037    from [0:inf) `ATTR(info="Substrate loss tangent");
+    parameter real fnom         = 1.00e+09  from (0:inf) `ATTR(info="Nominal frequency" unit="Hz");
+
+    parameter real s12          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 1 and 2" unit="m");
+    parameter real s23          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 2 and 3" unit="m");
+    parameter real s34          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 3 and 4" unit="m");
+    parameter real s45          = 0.20e-03  from (0:inf) `ATTR(info="Line spacing between lines 4 and 5" unit="m");
+
+    // Inductance and capacitance of single microstrip line
+    real l_single, c_single;
+
+    // Self inductances and capacitances of coupled line pairs
+    real l_self12, c_self12;
+    real l_self13, c_self13;
+    real l_self14, c_self14;
+    real l_self15, c_self15;
+    real l_self23, c_self23;
+    real l_self24, c_self24;
+    real l_self25, c_self25;
+    real l_self34, c_self34;
+    real l_self35, c_self35;
+    real l_self45, c_self45;
+
+    // Inductances and capacitances per unit length
+    real l11, l12, l13, l14, l15, l22, l23, l24, l25, l33, l34, l35, l44, l45, l55;
+    real c11, c12, c13, c14, c15, c22, c23, c24, c25, c33, c34, c35, c44, c45, c55;
+
+    // Lumped-element parameters per segment
+    real l11_seg, l12_seg, l13_seg, l14_seg, l15_seg, l22_seg, l23_seg, l24_seg, l25_seg, l33_seg,
+         l34_seg, l35_seg, l44_seg, l45_seg, l55_seg;
+    real c11_seg, c12_seg, c13_seg, c14_seg, c15_seg, c22_seg, c23_seg, c24_seg, c25_seg, c33_seg,
+         c34_seg, c35_seg, c44_seg, c45_seg, c55_seg;
+    real r11_seg, r12_seg, r13_seg, r14_seg, r15_seg, r22_seg, r23_seg, r24_seg, r25_seg, r33_seg,
+         r34_seg, r35_seg, r44_seg, r45_seg, r55_seg;
+
+    analog begin
+
+        // Inductance and capacitance of single microstrip line
+        `MICROSTRIP_SINGLE_LINE_MACRO(
+            calc_single,
+            w, h,
+            epsilon_r, l_single, c_single
+        )
+
+        // Coupled microstrip lines 1 and 2
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_12,
+            w, h, s12,
+            epsilon_r, l_self12, c_self12, l12, c12
+        )
+
+        // Coupled microstrip lines 1 and 3
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_13,
+            w, h, (s12+s23+w),
+            epsilon_r, l_self13, c_self13, l13, c13
+        )
+
+        // Coupled microstrip lines 1 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_14,
+            w, h, (s12+s23+s34+2.0*w),
+            epsilon_r, l_self14, c_self14, l14, c14
+        )
+
+        // Coupled microstrip lines 1 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_15,
+            w, h, (s12+s23+s34+s45+3.0*w),
+            epsilon_r, l_self15, c_self15, l15, c15
+        )
+
+        // Coupled microstrip lines 2 and 3
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_23,
+            w, h, s23,
+            epsilon_r, l_self23, c_self23, l23, c23
+        )
+
+        // Coupled microstrip lines 2 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_24,
+            w, h, (s23+s34+w),
+            epsilon_r, l_self24, c_self24, l24, c24
+        )
+
+        // Coupled microstrip lines 2 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_25,
+            w, h, (s23+s34+s45+2.0*w),
+            epsilon_r, l_self25, c_self25, l25, c25
+        )
+
+        // Coupled microstrip lines 3 and 4
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_34,
+            w, h, s34,
+            epsilon_r, l_self34, c_self34, l34, c34
+        )
+
+        // Coupled microstrip lines 3 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_35,
+            w, h, (s34+s45+w),
+            epsilon_r, l_self35, c_self35, l35, c35
+        )
+
+        // Coupled microstrip lines 4 and 5
+        `MICROSTRIP_COUPLED_LINE_MACRO(
+            calc_45,
+            w, h, s45,
+            epsilon_r, l_self45, c_self45, l45, c45
+        )
+
+        // Self inductances and shunt capacitances
+        l11 = l_self12 + l_self13 + l_self14 + l_self15 - 3.0 * l_single;
+        l22 = l_self12 + l_self23 + l_self24 + l_self25 - 3.0 * l_single;
+        l33 = l_self13 + l_self23 + l_self34 + l_self35 - 3.0 * l_single;
+        l44 = l_self14 + l_self24 + l_self34 + l_self45 - 3.0 * l_single;
+        l55 = l_self15 + l_self25 + l_self35 + l_self45 - 3.0 * l_single;
+
+        c11 = c_self12 + c_self13 + c_self14 + c_self15 - 3.0 * c_single;
+        c22 = c_self12 + c_self23 + c_self24 + c_self25 - 3.0 * c_single;
+        c33 = c_self13 + c_self23 + c_self34 + c_self35 - 3.0 * c_single;
+        c44 = c_self14 + c_self24 + c_self34 + c_self45 - 3.0 * c_single;
+        c55 = c_self15 + c_self25 + c_self35 + c_self45 - 3.0 * c_single;
+
+        // Lumped-element parameters per segment
+        l11_seg = l11 * (len / 3.0);
+        l12_seg = l12 * (len / 3.0);
+        l13_seg = l13 * (len / 3.0);
+        l14_seg = l14 * (len / 3.0);
+        l15_seg = l15 * (len / 3.0);
+        l22_seg = l22 * (len / 3.0);
+        l23_seg = l23 * (len / 3.0);
+        l24_seg = l24 * (len / 3.0);
+        l25_seg = l25 * (len / 3.0);
+        l33_seg = l33 * (len / 3.0);
+        l34_seg = l34 * (len / 3.0);
+        l35_seg = l35 * (len / 3.0);
+        l44_seg = l44 * (len / 3.0);
+        l45_seg = l45 * (len / 3.0);
+        l55_seg = l55 * (len / 3.0);
+
+        c11_seg = c11 * (len / 3.0);
+        c12_seg = c12 * (len / 3.0);
+        c13_seg = c13 * (len / 3.0);
+        c14_seg = c14 * (len / 3.0);
+        c15_seg = c15 * (len / 3.0);
+        c22_seg = c22 * (len / 3.0);
+        c23_seg = c23 * (len / 3.0);
+        c24_seg = c24 * (len / 3.0);
+        c25_seg = c25 * (len / 3.0);
+        c33_seg = c33 * (len / 3.0);
+        c34_seg = c34 * (len / 3.0);
+        c35_seg = c35 * (len / 3.0);
+        c44_seg = c44 * (len / 3.0);
+        c45_seg = c45 * (len / 3.0);
+        c55_seg = c55 * (len / 3.0);
+
+        // Equivalent series resistances per segment
+        r11_seg = tan_d / (2.0 * `M_PI * fnom * c11_seg);
+        r12_seg = tan_d / (2.0 * `M_PI * fnom * c12_seg);
+        r13_seg = tan_d / (2.0 * `M_PI * fnom * c13_seg);
+        r14_seg = tan_d / (2.0 * `M_PI * fnom * c14_seg);
+        r15_seg = tan_d / (2.0 * `M_PI * fnom * c15_seg);
+        r22_seg = tan_d / (2.0 * `M_PI * fnom * c22_seg);
+        r23_seg = tan_d / (2.0 * `M_PI * fnom * c23_seg);
+        r24_seg = tan_d / (2.0 * `M_PI * fnom * c24_seg);
+        r25_seg = tan_d / (2.0 * `M_PI * fnom * c25_seg);
+        r33_seg = tan_d / (2.0 * `M_PI * fnom * c33_seg);
+        r34_seg = tan_d / (2.0 * `M_PI * fnom * c34_seg);
+        r35_seg = tan_d / (2.0 * `M_PI * fnom * c35_seg);
+        r44_seg = tan_d / (2.0 * `M_PI * fnom * c44_seg);
+        r45_seg = tan_d / (2.0 * `M_PI * fnom * c45_seg);
+        r55_seg = tan_d / (2.0 * `M_PI * fnom * c55_seg);
+
+        // Port connections
+        V(p1, n1_0)    <+ 0.0;
+        V(p2, n1_3)    <+ 0.0;
+        V(p3, n2_0)    <+ 0.0;
+        V(p4, n2_3)    <+ 0.0;
+        V(p5, n3_0)    <+ 0.0;
+        V(p6, n3_3)    <+ 0.0;
+        V(p7, n4_0)    <+ 0.0;
+        V(p8, n4_3)    <+ 0.0;
+        V(p9, n5_0)    <+ 0.0;
+        V(p10, n5_3)   <+ 0.0;
+
+        // Self and mutual inductances (Line 1)
+        V(n1_0, n1_1)      <+ l11_seg * ddt(I(n1_0, n1_1));
+        V(n1_1, n1_2)      <+ l11_seg * ddt(I(n1_1, n1_2));
+        V(n1_2, n1_3)      <+ l11_seg * ddt(I(n1_2, n1_3));
+
+        V(n1_0, n1_1)      <+ l12_seg * ddt(I(n2_0, n2_1));
+        V(n1_1, n1_2)      <+ l12_seg * ddt(I(n2_1, n2_2));
+        V(n1_2, n1_3)      <+ l12_seg * ddt(I(n2_2, n2_3));
+
+        V(n1_0, n1_1)      <+ l13_seg * ddt(I(n3_0, n3_1));
+        V(n1_1, n1_2)      <+ l13_seg * ddt(I(n3_1, n3_2));
+        V(n1_2, n1_3)      <+ l13_seg * ddt(I(n3_2, n3_3));
+
+        V(n1_0, n1_1)      <+ l14_seg * ddt(I(n4_0, n4_1));
+        V(n1_1, n1_2)      <+ l14_seg * ddt(I(n4_1, n4_2));
+        V(n1_2, n1_3)      <+ l14_seg * ddt(I(n4_2, n4_3));
+
+        V(n1_0, n1_1)      <+ l15_seg * ddt(I(n5_0, n5_1));
+        V(n1_1, n1_2)      <+ l15_seg * ddt(I(n5_1, n5_2));
+        V(n1_2, n1_3)      <+ l15_seg * ddt(I(n5_2, n5_3));
+
+        // Self and mutual inductances (Line 2)
+        V(n2_0, n2_1)      <+ l12_seg * ddt(I(n1_0, n1_1));
+        V(n2_1, n2_2)      <+ l12_seg * ddt(I(n1_1, n1_2));
+        V(n2_2, n2_3)      <+ l12_seg * ddt(I(n1_2, n1_3));
+
+        V(n2_0, n2_1)      <+ l22_seg * ddt(I(n2_0, n2_1));
+        V(n2_1, n2_2)      <+ l22_seg * ddt(I(n2_1, n2_2));
+        V(n2_2, n2_3)      <+ l22_seg * ddt(I(n2_2, n2_3));
+
+        V(n2_0, n2_1)      <+ l23_seg * ddt(I(n3_0, n3_1));
+        V(n2_1, n2_2)      <+ l23_seg * ddt(I(n3_1, n3_2));
+        V(n2_2, n2_3)      <+ l23_seg * ddt(I(n3_2, n3_3));
+
+        V(n2_0, n2_1)      <+ l24_seg * ddt(I(n4_0, n4_1));
+        V(n2_1, n2_2)      <+ l24_seg * ddt(I(n4_1, n4_2));
+        V(n2_2, n2_3)      <+ l24_seg * ddt(I(n4_2, n4_3));
+
+        V(n2_0, n2_1)      <+ l25_seg * ddt(I(n5_0, n5_1));
+        V(n2_1, n2_2)      <+ l25_seg * ddt(I(n5_1, n5_2));
+        V(n2_2, n2_3)      <+ l25_seg * ddt(I(n5_2, n5_3));
+
+        // Self and mutual inductances (Line 3)
+        V(n3_0, n3_1)      <+ l13_seg * ddt(I(n1_0, n1_1));
+        V(n3_1, n3_2)      <+ l13_seg * ddt(I(n1_1, n1_2));
+        V(n3_2, n3_3)      <+ l13_seg * ddt(I(n1_2, n1_3));
+
+        V(n3_0, n3_1)      <+ l23_seg * ddt(I(n2_0, n2_1));
+        V(n3_1, n3_2)      <+ l23_seg * ddt(I(n2_1, n2_2));
+        V(n3_2, n3_3)      <+ l23_seg * ddt(I(n2_2, n2_3));
+
+        V(n3_0, n3_1)      <+ l33_seg * ddt(I(n3_0, n3_1));
+        V(n3_1, n3_2)      <+ l33_seg * ddt(I(n3_1, n3_2));
+        V(n3_2, n3_3)      <+ l33_seg * ddt(I(n3_2, n3_3));
+
+        V(n3_0, n3_1)      <+ l34_seg * ddt(I(n4_0, n4_1));
+        V(n3_1, n3_2)      <+ l34_seg * ddt(I(n4_1, n4_2));
+        V(n3_2, n3_3)      <+ l34_seg * ddt(I(n4_2, n4_3));
+
+        V(n3_0, n3_1)      <+ l35_seg * ddt(I(n5_0, n5_1));
+        V(n3_1, n3_2)      <+ l35_seg * ddt(I(n5_1, n5_2));
+        V(n3_2, n3_3)      <+ l35_seg * ddt(I(n5_2, n5_3));
+
+        // Self and mutual inductances (Line 4)
+        V(n4_0, n4_1)      <+ l14_seg * ddt(I(n1_0, n1_1));
+        V(n4_1, n4_2)      <+ l14_seg * ddt(I(n1_1, n1_2));
+        V(n4_2, n4_3)      <+ l14_seg * ddt(I(n1_2, n1_3));
+
+        V(n4_0, n4_1)      <+ l24_seg * ddt(I(n2_0, n2_1));
+        V(n4_1, n4_2)      <+ l24_seg * ddt(I(n2_1, n2_2));
+        V(n4_2, n4_3)      <+ l24_seg * ddt(I(n2_2, n2_3));
+
+        V(n4_0, n4_1)      <+ l34_seg * ddt(I(n3_0, n3_1));
+        V(n4_1, n4_2)      <+ l34_seg * ddt(I(n3_1, n3_2));
+        V(n4_2, n4_3)      <+ l34_seg * ddt(I(n3_2, n3_3));
+
+        V(n4_0, n4_1)      <+ l44_seg * ddt(I(n4_0, n4_1));
+        V(n4_1, n4_2)      <+ l44_seg * ddt(I(n4_1, n4_2));
+        V(n4_2, n4_3)      <+ l44_seg * ddt(I(n4_2, n4_3));
+
+        V(n4_0, n4_1)      <+ l45_seg * ddt(I(n5_0, n5_1));
+        V(n4_1, n4_2)      <+ l45_seg * ddt(I(n5_1, n5_2));
+        V(n4_2, n4_3)      <+ l45_seg * ddt(I(n5_2, n5_3));
+
+        // Self and mutual inductances (Line 5)
+        V(n5_0, n5_1)      <+ l15_seg * ddt(I(n1_0, n1_1));
+        V(n5_1, n5_2)      <+ l15_seg * ddt(I(n1_1, n1_2));
+        V(n5_2, n5_3)      <+ l15_seg * ddt(I(n1_2, n1_3));
+
+        V(n5_0, n5_1)      <+ l25_seg * ddt(I(n2_0, n2_1));
+        V(n5_1, n5_2)      <+ l25_seg * ddt(I(n2_1, n2_2));
+        V(n5_2, n5_3)      <+ l25_seg * ddt(I(n2_2, n2_3));
+
+        V(n5_0, n5_1)      <+ l35_seg * ddt(I(n3_0, n3_1));
+        V(n5_1, n5_2)      <+ l35_seg * ddt(I(n3_1, n3_2));
+        V(n5_2, n5_3)      <+ l35_seg * ddt(I(n3_2, n3_3));
+
+        V(n5_0, n5_1)      <+ l45_seg * ddt(I(n4_0, n4_1));
+        V(n5_1, n5_2)      <+ l45_seg * ddt(I(n4_1, n4_2));
+        V(n5_2, n5_3)      <+ l45_seg * ddt(I(n4_2, n4_3));
+
+        V(n5_0, n5_1)      <+ l55_seg * ddt(I(n5_0, n5_1));
+        V(n5_1, n5_2)      <+ l55_seg * ddt(I(n5_1, n5_2));
+        V(n5_2, n5_3)      <+ l55_seg * ddt(I(n5_2, n5_3));
+
+        // Shunt capacitances (Line 1)
+        I(nc11_0, gnd)     <+ c11_seg / 2.0 * ddt(V(nc11_0, gnd));
+        I(nc11_1, gnd)     <+ c11_seg * ddt(V(nc11_1, gnd));
+        I(nc11_2, gnd)     <+ c11_seg * ddt(V(nc11_2, gnd));
+        I(nc11_3, gnd)     <+ c11_seg / 2.0 * ddt(V(nc11_3, gnd));
+
+        // Shunt capacitances (Line 2)
+        I(nc22_0, gnd)     <+ c22_seg / 2.0 * ddt(V(nc22_0, gnd));
+        I(nc22_1, gnd)     <+ c22_seg * ddt(V(nc22_1, gnd));
+        I(nc22_2, gnd)     <+ c22_seg * ddt(V(nc22_2, gnd));
+        I(nc22_3, gnd)     <+ c22_seg / 2.0 * ddt(V(nc22_3, gnd));
+
+        // Shunt capacitances (Line 3)
+        I(nc33_0, gnd)     <+ c33_seg / 2.0 * ddt(V(nc33_0, gnd));
+        I(nc33_1, gnd)     <+ c33_seg * ddt(V(nc33_1, gnd));
+        I(nc33_2, gnd)     <+ c33_seg * ddt(V(nc33_2, gnd));
+        I(nc33_3, gnd)     <+ c33_seg / 2.0 * ddt(V(nc33_3, gnd));
+
+        // Shunt capacitances (Line 4)
+        I(nc44_0, gnd)     <+ c44_seg / 2.0 * ddt(V(nc44_0, gnd));
+        I(nc44_1, gnd)     <+ c44_seg * ddt(V(nc44_1, gnd));
+        I(nc44_2, gnd)     <+ c44_seg * ddt(V(nc44_2, gnd));
+        I(nc44_3, gnd)     <+ c44_seg / 2.0 * ddt(V(nc44_3, gnd));
+
+        // Shunt capacitances (Line 5)
+        I(nc55_0, gnd)     <+ c55_seg / 2.0 * ddt(V(nc55_0, gnd));
+        I(nc55_1, gnd)     <+ c55_seg * ddt(V(nc55_1, gnd));
+        I(nc55_2, gnd)     <+ c55_seg * ddt(V(nc55_2, gnd));
+        I(nc55_3, gnd)     <+ c55_seg / 2.0 * ddt(V(nc55_3, gnd));
+
+        // Coupling capacitances (Line 1 and 2)
+        I(nc12_0, n2_0)    <+ c12_seg / 2.0 * ddt(V(nc12_0, n2_0));
+        I(nc12_1, n2_1)    <+ c12_seg * ddt(V(nc12_1, n2_1));
+        I(nc12_2, n2_2)    <+ c12_seg * ddt(V(nc12_2, n2_2));
+        I(nc12_3, n2_3)    <+ c12_seg / 2.0 * ddt(V(nc12_3, n2_3));
+
+        // Coupling capacitances (Line 1 and 3)
+        I(nc13_0, n3_0)    <+ c13_seg / 2.0 * ddt(V(nc13_0, n3_0));
+        I(nc13_1, n3_1)    <+ c13_seg * ddt(V(nc13_1, n3_1));
+        I(nc13_2, n3_2)    <+ c13_seg * ddt(V(nc13_2, n3_2));
+        I(nc13_3, n3_3)    <+ c13_seg / 2.0 * ddt(V(nc13_3, n3_3));
+
+        // Coupling capacitances (Line 1 and 4)
+        I(nc14_0, n4_0)    <+ c14_seg / 2.0 * ddt(V(nc14_0, n4_0));
+        I(nc14_1, n4_1)    <+ c14_seg * ddt(V(nc14_1, n4_1));
+        I(nc14_2, n4_2)    <+ c14_seg * ddt(V(nc14_2, n4_2));
+        I(nc14_3, n4_3)    <+ c14_seg / 2.0 * ddt(V(nc14_3, n4_3));
+
+        // Coupling capacitances (Line 1 and 5)
+        I(nc15_0, n5_0)    <+ c15_seg / 2.0 * ddt(V(nc15_0, n5_0));
+        I(nc15_1, n5_1)    <+ c15_seg * ddt(V(nc15_1, n5_1));
+        I(nc15_2, n5_2)    <+ c15_seg * ddt(V(nc15_2, n5_2));
+        I(nc15_3, n5_3)    <+ c15_seg / 2.0 * ddt(V(nc15_3, n5_3));
+
+        // Coupling capacitances (Line 2 and 3)
+        I(nc23_0, n3_0)    <+ c23_seg / 2.0 * ddt(V(nc23_0, n3_0));
+        I(nc23_1, n3_1)    <+ c23_seg * ddt(V(nc23_1, n3_1));
+        I(nc23_2, n3_2)    <+ c23_seg * ddt(V(nc23_2, n3_2));
+        I(nc23_3, n3_3)    <+ c23_seg / 2.0 * ddt(V(nc23_3, n3_3));
+
+        // Coupling capacitances (Line 2 and 4)
+        I(nc24_0, n4_0)    <+ c24_seg / 2.0 * ddt(V(nc24_0, n4_0));
+        I(nc24_1, n4_1)    <+ c24_seg * ddt(V(nc24_1, n4_1));
+        I(nc24_2, n4_2)    <+ c24_seg * ddt(V(nc24_2, n4_2));
+        I(nc24_3, n4_3)    <+ c24_seg / 2.0 * ddt(V(nc24_3, n4_3));
+
+        // Coupling capacitances (Line 2 and 5)
+        I(nc25_0, n5_0)    <+ c25_seg / 2.0 * ddt(V(nc25_0, n5_0));
+        I(nc25_1, n5_1)    <+ c25_seg * ddt(V(nc25_1, n5_1));
+        I(nc25_2, n5_2)    <+ c25_seg * ddt(V(nc25_2, n5_2));
+        I(nc25_3, n5_3)    <+ c25_seg / 2.0 * ddt(V(nc25_3, n5_3));
+
+        // Coupling capacitances (Line 3 and 4)
+        I(nc34_0, n4_0)    <+ c34_seg / 2.0 * ddt(V(nc34_0, n4_0));
+        I(nc34_1, n4_1)    <+ c34_seg * ddt(V(nc34_1, n4_1));
+        I(nc34_2, n4_2)    <+ c34_seg * ddt(V(nc34_2, n4_2));
+        I(nc34_3, n4_3)    <+ c34_seg / 2.0 * ddt(V(nc34_3, n4_3));
+
+        // Coupling capacitances (Line 3 and 5)
+        I(nc35_0, n5_0)    <+ c35_seg / 2.0 * ddt(V(nc35_0, n5_0));
+        I(nc35_1, n5_1)    <+ c35_seg * ddt(V(nc35_1, n5_1));
+        I(nc35_2, n5_2)    <+ c35_seg * ddt(V(nc35_2, n5_2));
+        I(nc35_3, n5_3)    <+ c35_seg / 2.0 * ddt(V(nc35_3, n5_3));
+
+        // Coupling capacitances (Line 4 and 5)
+        I(nc45_0, n5_0)    <+ c45_seg / 2.0 * ddt(V(nc45_0, n5_0));
+        I(nc45_1, n5_1)    <+ c45_seg * ddt(V(nc45_1, n5_1));
+        I(nc45_2, n5_2)    <+ c45_seg * ddt(V(nc45_2, n5_2));
+        I(nc45_3, n5_3)    <+ c45_seg / 2.0 * ddt(V(nc45_3, n5_3));
+
+        // Equivalent series resistances of shunt capacitances (Line 1)
+        V(n1_0, nc11_0)    <+ 2.0 * r11_seg * I(n1_0, nc11_0);
+        V(n1_1, nc11_1)    <+ r11_seg * I(n1_1, nc11_1);
+        V(n1_2, nc11_2)    <+ r11_seg * I(n1_2, nc11_2);
+        V(n1_3, nc11_3)    <+ 2.0 * r11_seg * I(n1_3, nc11_3);
+
+        // Equivalent series resistances of shunt capacitances (Line 2)
+        V(n2_0, nc22_0)    <+ 2.0 * r22_seg * I(n2_0, nc22_0);
+        V(n2_1, nc22_1)    <+ r22_seg * I(n2_1, nc22_1);
+        V(n2_2, nc22_2)    <+ r22_seg * I(n2_2, nc22_2);
+        V(n2_3, nc22_3)    <+ 2.0 * r22_seg * I(n2_3, nc22_3);
+
+        // Equivalent series resistances of shunt capacitances (Line 3)
+        V(n3_0, nc33_0)    <+ 2.0 * r33_seg * I(n3_0, nc33_0);
+        V(n3_1, nc33_1)    <+ r33_seg * I(n3_1, nc33_1);
+        V(n3_2, nc33_2)    <+ r33_seg * I(n3_2, nc33_2);
+        V(n3_3, nc33_3)    <+ 2.0 * r33_seg * I(n3_3, nc33_3);
+
+        // Equivalent series resistances of shunt capacitances (Line 4)
+        V(n4_0, nc44_0)    <+ 2.0 * r44_seg * I(n4_0, nc44_0);
+        V(n4_1, nc44_1)    <+ r44_seg * I(n4_1, nc44_1);
+        V(n4_2, nc44_2)    <+ r44_seg * I(n4_2, nc44_2);
+        V(n4_3, nc44_3)    <+ 2.0 * r44_seg * I(n4_3, nc44_3);
+
+        // Equivalent series resistances of shunt capacitances (Line 5)
+        V(n5_0, nc55_0)    <+ 2.0 * r55_seg * I(n5_0, nc55_0);
+        V(n5_1, nc55_1)    <+ r55_seg * I(n5_1, nc55_1);
+        V(n5_2, nc55_2)    <+ r55_seg * I(n5_2, nc55_2);
+        V(n5_3, nc55_3)    <+ 2.0 * r55_seg * I(n5_3, nc55_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 2)
+        V(n1_0, nc12_0)    <+ 2.0 * r12_seg * I(n1_0, nc12_0);
+        V(n1_1, nc12_1)    <+ r12_seg * I(n1_1, nc12_1);
+        V(n1_2, nc12_2)    <+ r12_seg * I(n1_2, nc12_2);
+        V(n1_3, nc12_3)    <+ 2.0 * r12_seg * I(n1_3, nc12_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 3)
+        V(n1_0, nc13_0)    <+ 2.0 * r13_seg * I(n1_0, nc13_0);
+        V(n1_1, nc13_1)    <+ r13_seg * I(n1_1, nc13_1);
+        V(n1_2, nc13_2)    <+ r13_seg * I(n1_2, nc13_2);
+        V(n1_3, nc13_3)    <+ 2.0 * r13_seg * I(n1_3, nc13_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 4)
+        V(n1_0, nc14_0)    <+ 2.0 * r14_seg * I(n1_0, nc14_0);
+        V(n1_1, nc14_1)    <+ r14_seg * I(n1_1, nc14_1);
+        V(n1_2, nc14_2)    <+ r14_seg * I(n1_2, nc14_2);
+        V(n1_3, nc14_3)    <+ 2.0 * r14_seg * I(n1_3, nc14_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 1 and 5)
+        V(n1_0, nc15_0)    <+ 2.0 * r15_seg * I(n1_0, nc15_0);
+        V(n1_1, nc15_1)    <+ r15_seg * I(n1_1, nc15_1);
+        V(n1_2, nc15_2)    <+ r15_seg * I(n1_2, nc15_2);
+        V(n1_3, nc15_3)    <+ 2.0 * r15_seg * I(n1_3, nc15_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 3)
+        V(n2_0, nc23_0)    <+ 2.0 * r23_seg * I(n2_0, nc23_0);
+        V(n2_1, nc23_1)    <+ r23_seg * I(n2_1, nc23_1);
+        V(n2_2, nc23_2)    <+ r23_seg * I(n2_2, nc23_2);
+        V(n2_3, nc23_3)    <+ 2.0 * r23_seg * I(n2_3, nc23_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 4)
+        V(n2_0, nc24_0)    <+ 2.0 * r24_seg * I(n2_0, nc24_0);
+        V(n2_1, nc24_1)    <+ r24_seg * I(n2_1, nc24_1);
+        V(n2_2, nc24_2)    <+ r24_seg * I(n2_2, nc24_2);
+        V(n2_3, nc24_3)    <+ 2.0 * r24_seg * I(n2_3, nc24_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 2 and 5)
+        V(n2_0, nc25_0)    <+ 2.0 * r25_seg * I(n2_0, nc25_0);
+        V(n2_1, nc25_1)    <+ r25_seg * I(n2_1, nc25_1);
+        V(n2_2, nc25_2)    <+ r25_seg * I(n2_2, nc25_2);
+        V(n2_3, nc25_3)    <+ 2.0 * r25_seg * I(n2_3, nc25_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 3 and 4)
+        V(n3_0, nc34_0)    <+ 2.0 * r34_seg * I(n3_0, nc34_0);
+        V(n3_1, nc34_1)    <+ r34_seg * I(n3_1, nc34_1);
+        V(n3_2, nc34_2)    <+ r34_seg * I(n3_2, nc34_2);
+        V(n3_3, nc34_3)    <+ 2.0 * r34_seg * I(n3_3, nc34_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 3 and 5)
+        V(n3_0, nc35_0)    <+ 2.0 * r35_seg * I(n3_0, nc35_0);
+        V(n3_1, nc35_1)    <+ r35_seg * I(n3_1, nc35_1);
+        V(n3_2, nc35_2)    <+ r35_seg * I(n3_2, nc35_2);
+        V(n3_3, nc35_3)    <+ 2.0 * r35_seg * I(n3_3, nc35_3);
+
+        // Equivalent series resistances of coupling capacitances (Line 4 and 5)
+        V(n4_0, nc45_0)    <+ 2.0 * r45_seg * I(n4_0, nc45_0);
+        V(n4_1, nc45_1)    <+ r45_seg * I(n4_1, nc45_1);
+        V(n4_2, nc45_2)    <+ r45_seg * I(n4_2, nc45_2);
+        V(n4_3, nc45_3)    <+ 2.0 * r45_seg * I(n4_3, nc45_3);
+
+    end
+
+endmodule

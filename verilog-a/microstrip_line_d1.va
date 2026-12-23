@@ -1,0 +1,87 @@
+`include "constants.h"
+`include "discipline.h"
+
+`define ATTR(txt)
+
+`define MICROSTRIP_SINGLE_LINE_MACRO(\
+    block_name,\
+    w, h, epsilon_r,\
+    l_single, c_single\
+)\
+    begin : block_name\
+        real u, a, b, fu;\
+        real epsilon_eff;\
+        real z0;\
+        /* Quasi-static effective relative permittivity */\
+        u   = w / h;\
+        a   = 1.0\
+            + 1.0 / 49.0 * ln((pow(u, 4.0) + pow(u / 52.0, 2.0)) / (pow(u, 4.0) + 0.432))\
+            + 1.0 / 18.7 * ln(1.0 + pow(u / 18.1, 3.0));\
+        b   = 0.564 * pow((epsilon_r - 0.9) / (epsilon_r + 3.0), 0.053);\
+        epsilon_eff = 0.5 * (epsilon_r + 1.0)\
+            + 0.5 * (epsilon_r - 1.0) * pow(1.0 + 10.0 / u, -a * b);\
+        /* Quasi-static characteristic impedance */\
+        fu  = 6.0 + (2.0 * `M_PI - 6.0)\
+            * exp(-pow(30.666 / u, 0.7528));\
+        z0  = 377.0 / (2.0 * `M_PI * sqrt(epsilon_eff))\
+            * ln(fu / u + sqrt(1.0 + pow(2.0 / u, 2.0)));\
+        /* Inductance and capacitance per unit length */\
+        l_single = sqrt(epsilon_eff) / 299792458.0 * z0;\
+        c_single = sqrt(epsilon_eff) / 299792458.0 / z0;\
+    end
+
+module microstrip_line_d1 (p1, p2, gnd);
+
+    inout      p1, p2, gnd;
+    electrical p1, p2, gnd;
+
+    electrical n0, n1;
+    electrical nc0, nc1;
+
+    parameter real w            = 0.42e-03  from (0:inf) `ATTR(info="Line width" unit="m");
+    parameter real h            = 0.20e-03  from (0:inf) `ATTR(info="Substrate height" unit="m");
+    parameter real epsilon_r    = 3.34      from [1:inf) `ATTR(info="Substrate relative permittivity");
+    parameter real len          = 10.0e-03  from (0:inf) `ATTR(info="Line length" unit="m");
+    parameter real tan_d        = 0.0037    from [0:inf) `ATTR(info="Substrate loss tangent");
+    parameter real fnom         = 1.00e+09  from (0:inf) `ATTR(info="Nominal frequency" unit="Hz");
+
+    // Inductance and capacitance per unit length
+    real l11, c11;
+
+    // Lumped-element parameters per segment
+    real l11_seg, c11_seg, r11_seg;
+
+    analog begin
+
+        // Inductance and capacitance of single microstrip line
+        `MICROSTRIP_SINGLE_LINE_MACRO(
+            calc_single,
+            w, h, epsilon_r,
+            l11, c11
+        )
+
+        // Lumped-element parameters per segment
+        l11_seg = l11 * (len / 1.0);
+        c11_seg = c11 * (len / 1.0);
+
+        // Equivalent series resistance per segment
+        r11_seg = tan_d / (2.0 * `M_PI * fnom * c11_seg);
+
+        // Port connections
+        V(p1, n0) <+ 0.0;
+        V(p2, n1) <+ 0.0;
+
+        // Series inductances
+        V(n0, n1)    <+ l11_seg * ddt(I(n0, n1));
+
+        // Shunt capacitances
+        I(nc0, gnd)  <+ c11_seg / 2.0 * ddt(V(nc0, gnd));
+        I(nc1, gnd)  <+ c11_seg / 2.0 * ddt(V(nc1, gnd));
+
+        // Equivalent series resistances
+        V(n0, nc0)   <+ 2.0 * r11_seg * I(n0, nc0);
+        V(n1, nc1)   <+ 2.0 * r11_seg * I(n1, nc1);
+
+    end
+
+endmodule

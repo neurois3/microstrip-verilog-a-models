@@ -722,7 +722,7 @@ if __name__ == '__main__':
 
     os.mkdir(output_dir)
 
-    d_list = [5, 10, 20]
+    d_list = [1, 3, 5, 10, 20]
     n_list = [2, 3, 4, 5, 6, 7, 8, 9]
     file_list = []
 
