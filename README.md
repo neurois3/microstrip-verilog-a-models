@@ -53,7 +53,7 @@ The following example demonstrates a two-port S-parameter simulation of a single
 ```spice
 Example of a microstrip line
 
-.include '../pre_osdi_microstrip_models.spice'
+.include 'pre_osdi_microstrip_models.spice'
 .param w=455.0e-6 h=200.0e-6 len=10e-3 epsilon_r=3.34 tan_d=0.0037 fnom=1e9
 
 * microstrip line
@@ -99,5 +99,5 @@ The number of LC ladder sections should be selected according to the electrical 
 
 ## License
 
-This project is licensed under the MIT license.
+This project is licensed under the MIT License.
 See the [LICENSE](LICENSE) file for details.
