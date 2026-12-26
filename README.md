@@ -45,7 +45,7 @@ The generated Verilog-A and OSDI files are stored in the `verilog-a/` and `osdi/
 Include the OSDI loading file in your ngspice netlist:
 
 ```spice
-.include 'load_microstrip_models.spice'
+.include 'pre_osdi_microstrip_models.spice'
 ```
 
 The following example demonstrates a two-port S-parameter simulation of a single microstrip line.
@@ -53,24 +53,34 @@ The following example demonstrates a two-port S-parameter simulation of a single
 ```spice
 Example of a microstrip line
 
-.include 'load_microstrip_models.spice'
+.include '../pre_osdi_microstrip_models.spice'
+.param w=455.0e-6 h=200.0e-6 len=10e-3 epsilon_r=3.34 tan_d=0.0037 fnom=1e9
 
-N1 n01 n02 0 single_line
-
-V1 n01 0 dc 0 portnum 1 z0 50
-V2 n02 0 dc 0 portnum 2 z0 50
-
+* microstrip line
+N1  n01 n02 0   single_line
+V1  n01 0       dc 0 portnum 1 z0 50
+V2  n02 0       dc 0 portnum 2 z0 50
 .model single_line microstrip_line_d10 (
-+ w=0.42e-3 h=0.20e-3 len=10e-3
-+ epsilon_r=3.34 tan_d=0.0037 fnom=1e9
++ w={w} h={h} len={len} epsilon_r={epsilon_r} tan_d={tan_d} fnom={fnom}
 + )
 
 .control
     sp lin 401 100MEG 10G
-    plot db(s_1_1) db(s_2_1)
+    plot db(s_1_1) db(s_2_1) xlabel 'frequency' ylabel 's11 (reflection) and s21 (transmission)'
+    plot cph(s_2_1)/pi*180.0 xlabel 'frequency' ylabel 'phase of s21 (degree)'
 .endc
-
 .end
+```
+
+## Examples
+
+Example netlists are provided in the `examples/` directory.
+
+Run the following commands from the root directory of this repository:
+
+```sh
+ngspice examples/example_microstrip_line.spice
+ngspice examples/example_5th_order_bandpass.spice
 ```
 
 ## Limitations

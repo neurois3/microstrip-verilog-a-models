@@ -758,7 +758,7 @@ if __name__ == '__main__':
         f.write(code)
 
     # Generate OSDI loading script
-    with open('load_microstrip_models.spice', 'w') as f:
+    with open('pre_osdi_microstrip_models.spice', 'w') as f:
         f.write('* Load microstrip OSDI models\n')
         f.write('.control\n')
         for file in file_list:

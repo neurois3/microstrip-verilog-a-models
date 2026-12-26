@@ -1,6 +1,10 @@
-example of a 5th order interdigital filter
+Example of a 5th order interdigital bandpass filter
 
-.include 'load_microstrip_models.spice'
+.include '../pre_osdi_microstrip_models.spice'
+
+.param w=455.0e-6 h=200.0e-6 l=23.06e-3 t=4.098e-3 e=524.8e-6
++ s1=365.4e-6 s2=452.0e-6 s3=452.0e-6 s4=365.4e-6
++ epsilon_r=3.34 tan_d=0.0037 fnom=2e9
 
 * microstrip single/coupled lines
 N1  n01 n02 n03 n04 n05 n06 n07 n08 n09 n10 0   coupled_line5_1
@@ -24,10 +28,6 @@ N14 n09 0       via_hole
 
 V1  n02 0       dc 0 portnum 1 z0 50
 V2  n10 0       dc 0 portnum 2 z0 50
-
-.param w=455.0e-6 h=200.0e-6 l=23.06e-3 t=4.098e-3 e=524.8e-6
-+ s1=365.4e-6 s2=452.0e-6 s3=452.0e-6 s4=365.4e-6
-+ epsilon_r=3.34 tan_d=0.0037 fnom=2e9
 
 .model coupled_line5_1 microstrip_coupled_line5_d5 (
 + w={w} h={h} len={t}
